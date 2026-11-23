@@ -1,0 +1,164 @@
+/* Uses the game's display font only if it is already cached; the feed never waits on a download. */
+@font-face {
+  font-family: 'Overtoned Display';
+  src: url('/fonts/NotoSerifDisplay-BoldItalic.ttf') format('truetype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: optional;
+}
+
+:root {
+  --ink: #1a1030;
+  --velvet: #2b1b4a;
+  --groove: #3d2a63;
+  --gold: #f4c95d;
+  --paper: #f6efe3;
+  --muted: #a99cc4;
+  --display: 'Overtoned Display', Georgia, 'Noto Serif', serif;
+  --ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--ui);
+}
+
+.card {
+  height: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'record copy'
+    'record play';
+  align-content: center;
+  align-items: center;
+  column-gap: clamp(14px, 5vw, 28px);
+  row-gap: 12px;
+  padding: 16px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.record {
+  grid-area: record;
+  width: clamp(72px, min(30vw, 52vh), 168px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      transparent 41%,
+      var(--groove) 41.5%,
+      transparent 43%
+    ),
+    repeating-radial-gradient(circle, #140b26 0 5px, var(--groove) 5px 6px);
+  box-shadow: 0 0 0 10px rgba(244, 201, 93, 0.07);
+  display: grid;
+  place-items: center;
+  animation: spin 6s linear infinite;
+}
+
+.label {
+  width: 42%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--gold);
+  display: flex;
+  gap: 22%;
+  align-items: center;
+  justify-content: center;
+  animation: spin 6s linear infinite reverse; /* the face stays upright while the disc turns */
+}
+
+.eye {
+  width: 11%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ink);
+  margin-top: -14%;
+}
+
+.copy {
+  grid-area: copy;
+  align-self: end;
+}
+
+h1 {
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(26px, 7vw, 40px);
+  line-height: 1.05;
+}
+
+.song {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.song span,
+.pitch span {
+  display: inline-block;
+}
+
+.pitch {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.play {
+  grid-area: play;
+  align-self: start;
+  justify-self: start;
+  font: 700 16px var(--ui);
+  color: var(--ink);
+  background: var(--gold);
+  border: 0;
+  border-radius: 999px;
+  padding: 12px clamp(18px, 6vw, 26px);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 80ms ease;
+}
+
+.play:active {
+  transform: scale(0.95);
+}
+
+.play:focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Short cards: the tagline goes first so the button always fits. */
+@media (max-height: 250px) {
+  .pitch {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record,
+  .label {
+    animation: none;
+  }
+}

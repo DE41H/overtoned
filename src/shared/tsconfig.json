@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No DOM: engine code must not touch browser APIs.
+    "lib": ["WebWorker", "ES2023"],
+    "outDir": "../../dist/types/shared",
+    "rewriteRelativeImportExtensions": true
+  },
+  "exclude": ["**/*.test.ts"]
+}

@@ -1,0 +1,272 @@
+import { DIRS, linkCounts, target, type Cell, type Dir } from './links.ts';
+import { LEVELS, type Pattern } from './patterns.ts';
+import { rng } from './rng.ts';
+
+export type { Pattern } from './patterns.ts';
+export type HeartSpawn = { timeMs: number; cell: Cell };
+/**
+ * A run: the song's beat grid and length, plus heart spawns. Attacks are picked during the run
+ * from the day seed and the player's move count, unless `attacks` scripts them (demo and tests).
+ */
+export type Chart = {
+  bpm: number;
+  offsetMs: number;
+  durationMs: number;
+  hearts: HeartSpawn[];
+  attacks?: Pattern[];
+};
+/** The day's song as uploaded: tempo, first-beat offset and length. */
+export type Song = { bpm: number; offsetMs: number; durationMs: number };
+/** Move character `char` (0–2) to cell `to` at time `timeMs`. */
+export type Input = { timeMs: number; char: number; to: Cell };
+/** One successful link attack: which arrows fired, for the renderer to animate. */
+export type Hit = {
+  timeMs: number;
+  damage: number;
+  beams: { from: Cell; to: Cell }[];
+};
+/** The attack currently counting down: wave `step` of `pattern` lands at `dueMs`. */
+export type Running = {
+  pattern: Pattern;
+  step: number;
+  /** Full length of this wave's countdown, before any moves sped it up. */
+  stepMs: number;
+  dueMs: number;
+};
+export type Landing = { timeMs: number; cells: Cell[]; name: string };
+
+export type State = {
+  timeMs: number;
+  positions: Cell[];
+  arrows: Dir[][];
+  /** Per character; the run is lost as soon as any of them reaches 0. */
+  hp: number[];
+  enemyHp: number;
+  moves: number;
+  score: number;
+  over: boolean;
+  /** The character that ran out of HP, if that is how the run ended. */
+  dead: number | null;
+  heart: Cell | null;
+  attack: Running | null;
+  // Event times (-Infinity = never) so the renderer can animate from the audio clock.
+  lastHit: Hit | null;
+  lastLanding: Landing | null;
+  hurtMs: number[];
+  healMs: number[];
+  heartMs: number;
+  arrowsMs: number;
+  moveMs: number;
+};
+
+// Placeholder tuning, see "Game design" in AGENTS.md.
+export const START_POSITIONS: readonly Cell[] = [6, 4, 8];
+export const CHAR_HP = 5;
+export const ENEMY_HP = 50;
+export const LINK_DAMAGE = 3;
+export const HEART_CHANCE_PER_BEAT = 0.005;
+export const ATTACK_COUNTDOWN_MS = 5000;
+/** Every move takes this much off the running countdown. */
+export const MOVE_COST_MS = 500;
+/** Total moves needed before each level's attacks can appear (level 1 from the start). */
+export const LEVEL_MOVES = [0, 8, 16, 26, 38, 52, 68, 86, 106, 130];
+
+/** Highest attack level unlocked after `moves` moves (1–10). */
+export function levelFor(moves: number): number {
+  return LEVEL_MOVES.filter((m) => moves >= m).length;
+}
+
+/** Beat number (fractional) at time `ms`; beat 0 is the song's first beat. Visual pulse only. */
+export function beatAt(chart: Chart, ms: number): number {
+  return ((ms - chart.offsetMs) * chart.bpm) / 60_000;
+}
+
+/** Builds the day's heart spawns from the song's beat grid and the day seed. */
+export function makeChart(song: Song, seed: number): Chart {
+  const beatMs = 60_000 / song.bpm;
+  const nextHeart = rng(seed + 2); // seed + 1 picks attacks, seed rolls arrows
+  const hearts: HeartSpawn[] = [];
+  for (let t = song.offsetMs; t < song.durationMs; t += beatMs) {
+    if (nextHeart() < HEART_CHANCE_PER_BEAT)
+      hearts.push({ timeMs: t, cell: Math.floor(nextHeart() * 9) });
+  }
+  return { ...song, hearts };
+}
+
+/** Empty cells next to character `char`: the squares a tap can move it to. */
+export function legalMoves(positions: readonly Cell[], char: number): Cell[] {
+  const from = positions[char];
+  if (from === undefined) return [];
+  return DIRS.map((d) => target(from, d)).filter(
+    (c): c is Cell => c !== null && !positions.includes(c)
+  );
+}
+
+/** Damage the current links deal: a character attacks only when both its arrows point at teammates. */
+export function linkDamage(
+  positions: readonly Cell[],
+  arrows: readonly (readonly Dir[])[]
+): number {
+  return (
+    linkCounts(positions, arrows).filter((n) => n === 2).length * LINK_DAMAGE
+  );
+}
+
+/** Two different random directions per character. */
+function rollArrows(next: () => number): Dir[][] {
+  return START_POSITIONS.map(() => {
+    const pool = [...DIRS];
+    const a = pool.splice(Math.floor(next() * pool.length), 1);
+    const b = pool.splice(Math.floor(next() * pool.length), 1);
+    return [...a, ...b];
+  });
+}
+
+/** One of the three highest unlocked levels, then any pattern in it. */
+function pickAttack(next: () => number, moves: number): Pattern | undefined {
+  const level = Math.max(1, levelFor(moves) - Math.floor(next() * 3));
+  const pool = LEVELS[level - 1] ?? [];
+  return pool[Math.floor(next() * pool.length)];
+}
+
+/**
+ * Replays a run from scratch up to `untilMs`. Pure and deterministic: the client calls it to render,
+ * the demo calls it with recorded inputs, and the server calls it to score submissions.
+ * Invalid or out-of-order inputs are ignored, never thrown on.
+ */
+export function simulate(
+  chart: Chart,
+  seed: number,
+  inputs: readonly Input[],
+  untilMs = Infinity
+): State {
+  const nextArrows = rng(seed);
+  const nextAttack = rng(seed + 1);
+  const s: State = {
+    timeMs: 0,
+    positions: [...START_POSITIONS],
+    arrows: rollArrows(nextArrows),
+    hp: START_POSITIONS.map(() => CHAR_HP),
+    enemyHp: ENEMY_HP,
+    moves: 0,
+    score: 0,
+    over: false,
+    dead: null,
+    heart: null,
+    attack: null,
+    lastHit: null,
+    lastLanding: null,
+    hurtMs: START_POSITIONS.map(() => -Infinity),
+    healMs: START_POSITIONS.map(() => -Infinity),
+    heartMs: -Infinity,
+    arrowsMs: -Infinity,
+    moveMs: -Infinity,
+  };
+  let scripted = 0;
+  const startAttack = (t: number) => {
+    const pattern = chart.attacks
+      ? chart.attacks[scripted++]
+      : pickAttack(nextAttack, s.moves);
+    s.attack = pattern
+      ? {
+          pattern,
+          step: 0,
+          stepMs: ATTACK_COUNTDOWN_MS,
+          dueMs: t + ATTACK_COUNTDOWN_MS,
+        }
+      : null;
+  };
+  startAttack(0);
+
+  const end = Math.min(untilMs, chart.durationMs);
+  let h = 0;
+  let i = 0;
+  let lastInputT = 0;
+
+  while (!s.over) {
+    const heart = chart.hearts[h];
+    const input = inputs[i];
+    // A move can pull the countdown into the past; the attack then lands right away.
+    const attackT = s.attack ? Math.max(s.attack.dueMs, s.timeMs) : Infinity;
+    const heartT = heart?.timeMs ?? Infinity;
+    const inputT = input?.timeMs ?? Infinity;
+    const t = Math.min(attackT, heartT, inputT);
+    if (t > end) break;
+    s.timeMs = t;
+
+    // On the same millisecond: attacks land first, then hearts spawn, then moves.
+    if (s.attack && attackT === t) {
+      land(s, s.attack, t);
+      const { pattern, step } = s.attack;
+      if (step + 1 < pattern.steps.length)
+        s.attack = {
+          pattern,
+          step: step + 1,
+          stepMs: pattern.gapMs,
+          dueMs: t + pattern.gapMs,
+        };
+      else startAttack(t);
+    } else if (heart && heartT === t) {
+      h++;
+      s.heart = heart.cell;
+      s.heartMs = t;
+      pickUpHeart(s);
+    } else if (input) {
+      i++;
+      if (!(input.timeMs >= lastInputT)) continue;
+      lastInputT = input.timeMs;
+      move(s, input, nextArrows);
+    }
+    if (s.dead !== null || s.enemyHp <= 0) s.over = true;
+  }
+  if (!s.over) s.timeMs = end;
+  if (end >= chart.durationMs) s.over = true;
+  return s;
+}
+
+/** A wave lands: every character standing on one of its cells loses 1 HP. */
+function land(s: State, a: Running, t: number): void {
+  const cells = a.pattern.steps[a.step] ?? [];
+  s.lastLanding = { timeMs: t, cells, name: a.pattern.name };
+  s.positions.forEach((p, c) => {
+    if (!cells.includes(p)) return;
+    s.hp[c] = (s.hp[c] ?? 0) - 1;
+    s.hurtMs[c] = t;
+  });
+  const dead = s.hp.findIndex((hp) => hp <= 0);
+  if (dead >= 0) s.dead = dead;
+}
+
+/** A character on the heart's cell takes it: +1 HP, capped at full. */
+function pickUpHeart(s: State): void {
+  const c = s.heart === null ? -1 : s.positions.indexOf(s.heart);
+  if (c < 0) return;
+  s.hp[c] = Math.min(CHAR_HP, (s.hp[c] ?? 0) + 1);
+  s.healMs[c] = s.timeMs;
+  s.heart = null;
+}
+
+function move(s: State, { char, to }: Input, nextArrows: () => number): void {
+  if (!legalMoves(s.positions, char).includes(to)) return;
+  s.positions[char] = to;
+  s.moves++;
+  s.moveMs = s.timeMs;
+  if (s.attack) s.attack.dueMs -= MOVE_COST_MS;
+  pickUpHeart(s);
+
+  const links = linkCounts(s.positions, s.arrows);
+  const damage = linkDamage(s.positions, s.arrows);
+  if (damage === 0) return;
+  const beams = s.positions.flatMap((from, c) =>
+    (links[c] === 2 ? (s.arrows[c] ?? []) : [])
+      .map((d) => target(from, d))
+      .filter((t): t is Cell => t !== null && s.positions.includes(t))
+      .map((t) => ({ from, to: t }))
+  );
+  s.lastHit = { timeMs: s.timeMs, damage, beams };
+  s.enemyHp = Math.max(0, s.enemyHp - damage);
+  s.score = ENEMY_HP - s.enemyHp;
+  // Every successful attack rerolls everyone's arrows, so the same link can't be farmed.
+  s.arrows = rollArrows(nextArrows);
+  s.arrowsMs = s.timeMs;
+}
