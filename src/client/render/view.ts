@@ -11,6 +11,7 @@ import { drawPatternFx } from './patternFx';
 import { Pen } from './pen';
 import { drawRecord } from './record';
 import { drawAttack, drawHints } from './stage';
+import { drawVolley } from './volley';
 
 /** Draws engine state. Holds no game rules: everything comes from `State`, animated from the audio clock. */
 export class GridView {
@@ -42,7 +43,9 @@ export class GridView {
       smoothing: true,
       // The whole screen is redrawn every frame; 3× DPR would fill 9× the pixels for little visible gain.
       quality: Math.min(2, devicePixelRatio || 1),
-      draw: (c) => layers.forEach((l) => l.ops.forEach((op) => op(c))),
+      draw: (c) => {
+        for (const l of layers) l.replay(c);
+      },
     });
     const actor = new Actor({ pos: vec(0, 0), anchor: vec(0, 0) });
     actor.graphics.use(this.canvas);
@@ -89,6 +92,7 @@ export class GridView {
 
     drawRecord(F);
     drawAttack(F);
+    drawVolley(F);
     drawPatternFx(F, this.shake);
     drawHints(F, selected);
     const dt = Math.min(100, Math.max(0, now - this.lastNow));

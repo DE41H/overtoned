@@ -68,7 +68,7 @@ export const ATTACK_COUNTDOWN_MS = 5000;
 /** Every move takes this much off the running countdown. */
 export const MOVE_COST_MS = 500;
 /** Total moves needed before each level's attacks can appear (level 1 from the start). */
-export const LEVEL_MOVES = [0, 8, 16, 26, 38, 52, 68, 86, 106, 130];
+export const LEVEL_MOVES = [0, 10, 22, 36, 52, 70, 92, 118, 148, 184];
 
 /** Highest attack level unlocked after `moves` moves (1–10). */
 export function levelFor(moves: number): number {
@@ -121,51 +121,71 @@ function rollArrows(next: () => number): Dir[][] {
   });
 }
 
-/** One of the three highest unlocked levels, then any pattern in it. */
+/** One of the four highest unlocked levels (easier ones keep turning up), then any pattern in it. */
 function pickAttack(next: () => number, moves: number): Pattern | undefined {
-  const level = Math.max(1, levelFor(moves) - Math.floor(next() * 3));
+  const level = Math.max(1, levelFor(moves) - Math.floor(next() * 4));
   const pool = LEVELS[level - 1] ?? [];
   return pool[Math.floor(next() * pool.length)];
 }
 
 /**
- * Replays a run from scratch up to `untilMs`. Pure and deterministic: the client calls it to render,
- * the demo calls it with recorded inputs, and the server calls it to score submissions.
- * Invalid or out-of-order inputs are ignored, never thrown on.
+ * A run you can keep advancing: `advance()` processes every event up to a time, `push()` queues a
+ * move. Each event is handled once, so a frame costs O(new events) instead of a replay from zero.
+ * Pushed moves must not be earlier than `state.timeMs`; older ones are ignored, like out-of-order ones.
  */
-export function simulate(
-  chart: Chart,
-  seed: number,
-  inputs: readonly Input[],
-  untilMs = Infinity
-): State {
-  const nextArrows = rng(seed);
-  const nextAttack = rng(seed + 1);
-  const s: State = {
-    timeMs: 0,
-    positions: [...START_POSITIONS],
-    arrows: rollArrows(nextArrows),
-    hp: START_POSITIONS.map(() => CHAR_HP),
-    moves: 0,
-    score: 0,
-    over: false,
-    dead: null,
-    heart: null,
-    attack: null,
-    lastHit: null,
-    lastLanding: null,
-    hurtMs: START_POSITIONS.map(() => -Infinity),
-    healMs: START_POSITIONS.map(() => -Infinity),
-    heartMs: -Infinity,
-    arrowsMs: -Infinity,
-    moveMs: -Infinity,
-  };
-  let scripted = 0;
-  const startAttack = (t: number) => {
-    const pattern = chart.attacks
-      ? chart.attacks[scripted++]
-      : pickAttack(nextAttack, s.moves);
-    s.attack = pattern
+export class Run {
+  readonly state: State;
+  private readonly queue: Input[];
+  private readonly nextArrows: () => number;
+  private readonly nextAttack: () => number;
+  private scripted = 0;
+  private h = 0;
+  private i = 0;
+  private lastInputT = 0;
+
+  private readonly chart: Chart;
+
+  constructor(chart: Chart, seed: number, inputs: readonly Input[] = []) {
+    this.chart = chart;
+    this.queue = [...inputs];
+    this.nextArrows = rng(seed);
+    this.nextAttack = rng(seed + 1);
+    this.state = {
+      timeMs: 0,
+      positions: [...START_POSITIONS],
+      arrows: rollArrows(this.nextArrows),
+      hp: START_POSITIONS.map(() => CHAR_HP),
+      moves: 0,
+      score: 0,
+      over: false,
+      dead: null,
+      heart: null,
+      attack: null,
+      lastHit: null,
+      lastLanding: null,
+      hurtMs: START_POSITIONS.map(() => -Infinity),
+      healMs: START_POSITIONS.map(() => -Infinity),
+      heartMs: -Infinity,
+      arrowsMs: -Infinity,
+      moveMs: -Infinity,
+    };
+    this.startAttack(0);
+  }
+
+  /** Every move queued so far, valid or not: what `/api/submit` replays. */
+  get inputs(): readonly Input[] {
+    return this.queue;
+  }
+
+  push(input: Input): void {
+    this.queue.push(input);
+  }
+
+  private startAttack(t: number): void {
+    const pattern = this.chart.attacks
+      ? this.chart.attacks[this.scripted++]
+      : pickAttack(this.nextAttack, this.state.moves);
+    this.state.attack = pattern
       ? {
           pattern,
           step: 0,
@@ -173,53 +193,67 @@ export function simulate(
           dueMs: t + ATTACK_COUNTDOWN_MS,
         }
       : null;
-  };
-  startAttack(0);
-
-  const end = Math.min(untilMs, chart.durationMs);
-  let h = 0;
-  let i = 0;
-  let lastInputT = 0;
-
-  while (!s.over) {
-    const heart = chart.hearts[h];
-    const input = inputs[i];
-    // A move can pull the countdown into the past; the attack then lands right away.
-    const attackT = s.attack ? Math.max(s.attack.dueMs, s.timeMs) : Infinity;
-    const heartT = heart?.timeMs ?? Infinity;
-    const inputT = input?.timeMs ?? Infinity;
-    const t = Math.min(attackT, heartT, inputT);
-    if (t > end) break;
-    s.timeMs = t;
-
-    // On the same millisecond: attacks land first, then hearts spawn, then moves.
-    if (s.attack && attackT === t) {
-      land(s, s.attack, t);
-      const { pattern, step } = s.attack;
-      if (step + 1 < pattern.steps.length)
-        s.attack = {
-          pattern,
-          step: step + 1,
-          stepMs: pattern.gapMs,
-          dueMs: t + pattern.gapMs,
-        };
-      else startAttack(t);
-    } else if (heart && heartT === t) {
-      h++;
-      s.heart = heart.cell;
-      s.heartMs = t;
-      pickUpHeart(s);
-    } else if (input) {
-      i++;
-      if (!(input.timeMs >= lastInputT)) continue;
-      lastInputT = input.timeMs;
-      move(s, input, nextArrows);
-    }
-    if (s.dead !== null) s.over = true;
   }
-  if (!s.over) s.timeMs = end;
-  if (end >= chart.durationMs) s.over = true;
-  return s;
+
+  /** Processes everything up to `untilMs` (never backwards) and returns the state. */
+  advance(untilMs = Infinity): State {
+    const s = this.state;
+    const { chart, queue } = this;
+    const end = Math.max(s.timeMs, Math.min(untilMs, chart.durationMs));
+    while (!s.over) {
+      const heart = chart.hearts[this.h];
+      const input = queue[this.i];
+      // A move can pull the countdown into the past; the attack then lands right away.
+      const attackT = s.attack ? Math.max(s.attack.dueMs, s.timeMs) : Infinity;
+      const heartT = heart?.timeMs ?? Infinity;
+      const inputT = input?.timeMs ?? Infinity;
+      const t = Math.min(attackT, heartT, inputT);
+      if (t > end) break;
+      s.timeMs = t;
+
+      // On the same millisecond: attacks land first, then hearts spawn, then moves.
+      if (s.attack && attackT === t) {
+        land(s, s.attack, t);
+        const { pattern, step } = s.attack;
+        if (step + 1 < pattern.steps.length)
+          s.attack = {
+            pattern,
+            step: step + 1,
+            stepMs: pattern.gapMs,
+            dueMs: t + pattern.gapMs,
+          };
+        else this.startAttack(t);
+      } else if (heart && heartT === t) {
+        this.h++;
+        s.heart = heart.cell;
+        s.heartMs = t;
+        pickUpHeart(s);
+      } else if (input) {
+        this.i++;
+        if (!(input.timeMs >= this.lastInputT)) continue;
+        this.lastInputT = input.timeMs;
+        move(s, input, this.nextArrows);
+      }
+      if (s.dead !== null) s.over = true;
+    }
+    if (!s.over) s.timeMs = end;
+    if (end >= chart.durationMs) s.over = true;
+    return s;
+  }
+}
+
+/**
+ * Replays a run from scratch up to `untilMs`. Pure and deterministic: the server calls it to score
+ * submissions; the client keeps one `Run` and advances it instead. Invalid or out-of-order inputs
+ * are ignored, never thrown on.
+ */
+export function simulate(
+  chart: Chart,
+  seed: number,
+  inputs: readonly Input[],
+  untilMs = Infinity
+): State {
+  return new Run(chart, seed, inputs).advance(untilMs);
 }
 
 /** A wave lands: every character standing on one of its cells loses 1 HP. */

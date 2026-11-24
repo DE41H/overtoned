@@ -1,15 +1,21 @@
 import { COLORS, progress, REDUCED_MOTION } from '../theme';
-import type { Frame } from './frame';
+import { waveStart, type Frame } from './frame';
 
 /** The opponent: a record that spins with the song, pulses on the beat and flinches when hit. */
-export function drawRecord({ base: g, L, now, pulse, landT }: Frame): void {
+export function drawRecord({ base: g, L, s, now, pulse, landT }: Frame): void {
   const hitP = progress(now, landT, 420);
   const hurt = now >= landT && hitP < 1;
   const shake =
     hurt && !REDUCED_MOTION ? Math.sin(hitP * 50) * (1 - hitP) * 8 : 0;
   const x = L.rx + shake;
   const y = L.ry;
-  const r = L.r * (1 + 0.035 * pulse) * (hurt ? 1 - 0.06 * (1 - hitP) : 1);
+  const fireP = s.attack && !s.over ? progress(now, waveStart(s), 260) : 1;
+  const r =
+    L.r *
+    (1 + 0.035 * pulse + 0.08 * (1 - fireP)) * // swells as it fires a wave
+    (hurt ? 1 - 0.06 * (1 - hitP) : 1);
+  // Glares as the running wave is about to land.
+  const glare = !hurt && !s.over && !!s.attack && s.attack.dueMs - now < 1000;
   const spin = (Math.max(0, now) / 1000) * Math.PI * 1.1;
 
   g.fillStyle(COLORS.ink).fillCircle(x, y, r);
@@ -37,6 +43,21 @@ export function drawRecord({ base: g, L, now, pulse, landT }: Frame): void {
     g.lineBetween(x + ex + 5, ey - 2, x + ex - 5, ey + 2);
   } else {
     g.fillCircle(x - ex, ey, lr * 0.11).fillCircle(x + ex, ey, lr * 0.11);
+    if (glare) {
+      g.lineStyle(3, COLORS.ink);
+      g.lineBetween(
+        x - ex - lr * 0.18,
+        ey - lr * 0.3,
+        x - ex + lr * 0.14,
+        ey - lr * 0.16
+      );
+      g.lineBetween(
+        x + ex + lr * 0.18,
+        ey - lr * 0.3,
+        x + ex - lr * 0.14,
+        ey - lr * 0.16
+      );
+    }
   }
   // Mouth: a flat line, or a gasp when hit.
   if (hurt) g.fillCircle(x, y + lr * 0.34, lr * 0.15);

@@ -3,9 +3,7 @@ import type { SubmitResponse } from '../../shared/api';
 import {
   legalMoves,
   makeChart,
-  simulate,
-  type Chart,
-  type Input,
+  Run,
   type State,
 } from '../../shared/engine/engine';
 import { target, type Dir } from '../../shared/engine/links';
@@ -13,7 +11,7 @@ import { daySeed } from '../../shared/engine/rng';
 import { encodeInputs } from '../../shared/inputs';
 import { trackForDay } from '../../shared/tracks';
 import { devScene, post, session } from '../api';
-import { music, startClock } from '../clock';
+import { music, musicSettled, startClock } from '../clock';
 import { GridView } from '../render/view';
 import { CSS, FIGHTER_NAMES } from '../theme';
 import { fit, label } from '../ui';
@@ -30,9 +28,8 @@ const SWIPE_PX = 24; // a drag at least this long from a fighter moves it that w
 
 export class Battle extends Scene {
   private view: GridView | null = null;
-  private chart: Chart | null = null;
+  private run: Run | null = null;
   private now: (() => number) | null = null;
-  private inputs: Input[] = [];
   private selected: number | null = null;
   private endedAt: number | null = null;
   private veil: Actor[] = [];
@@ -45,9 +42,11 @@ export class Battle extends Scene {
 
   override onInitialize() {
     // The first tap starts the run (browsers only allow audio after a gesture); later taps play.
-    this.input.pointers.primary.on('down', (e: PointerEvent) =>
-      this.now ? this.tap(e) : this.start()
-    );
+    // Until the song has loaded, taps on the veil do nothing.
+    this.input.pointers.primary.on('down', (e: PointerEvent) => {
+      if (this.now) this.tap(e);
+      else if (music.settled && this.veil.length) this.start();
+    });
     this.input.pointers.primary.on('up', (e: PointerEvent) => this.swipe(e));
   }
 
@@ -56,13 +55,12 @@ export class Battle extends Scene {
     const { width: W, height: H } = fit(this);
     const track = trackForDay(session.day);
     const chart = makeChart(track, this.seed);
-    this.chart = chart;
+    this.run = new Run(chart, this.seed);
     this.now = null;
-    this.inputs = [];
     this.selected = null;
     this.endedAt = null;
     this.view = new GridView(this, chart, track.title);
-    this.view.draw(simulate(chart, this.seed, [], 0), 0);
+    this.view.draw(this.run.state, 0);
 
     const shade = new Actor({
       pos: vec(W / 2, H / 2),
@@ -71,7 +69,18 @@ export class Battle extends Scene {
       color: Color.fromHex(`${CSS.bg}d9`), // the page, mostly opaque
     });
     this.add(shade);
-    const prompt = label(this, W / 2, H / 2 - 10, 'Tap to start', 34);
+    const ready = 'Tap to start';
+    const prompt = label(
+      this,
+      W / 2,
+      H / 2 - 10,
+      music.settled ? ready : 'Loading the song…',
+      34
+    );
+    if (!music.settled)
+      void musicSettled().then(() => {
+        if (this.veil.includes(prompt)) prompt.text = ready;
+      });
     const hint = label(
       this,
       W / 2,
@@ -105,11 +114,11 @@ export class Battle extends Scene {
 
   /** Tap a fighter to select it (tap again to drop it), then tap a gold square to move it there. */
   private tap(e: PointerEvent) {
-    if (!this.now || !this.view || !this.chart || this.endedAt !== null) return;
+    if (!this.now || !this.view || !this.run || this.endedAt !== null) return;
     const cell = this.view.cellAt(e.screenPos.x, e.screenPos.y);
     if (cell === null) return;
-    const timeMs = Math.round(this.now()); // whole ms: the submit encoding has no fractions
-    const { positions } = simulate(this.chart, this.seed, this.inputs, timeMs);
+    const timeMs = this.moveTime(this.run, this.now);
+    const { positions } = this.run.advance(timeMs);
     const who = positions.indexOf(cell);
     this.press =
       who >= 0 ? { x: e.screenPos.x, y: e.screenPos.y, char: who } : null;
@@ -118,7 +127,7 @@ export class Battle extends Scene {
       this.selected !== null &&
       legalMoves(positions, this.selected).includes(cell)
     ) {
-      this.inputs.push({ timeMs, char: this.selected, to: cell });
+      this.run.push({ timeMs, char: this.selected, to: cell });
     } else this.selected = null;
   }
 
@@ -126,7 +135,7 @@ export class Battle extends Scene {
   private swipe(e: PointerEvent) {
     const press = this.press;
     this.press = null;
-    if (!press || !this.now || !this.chart || this.endedAt !== null) return;
+    if (!press || !this.now || !this.run || this.endedAt !== null) return;
     const dx = e.screenPos.x - press.x;
     const dy = e.screenPos.y - press.y;
     if (Math.hypot(dx, dy) < SWIPE_PX) return;
@@ -138,20 +147,29 @@ export class Battle extends Scene {
         : dy > 0
           ? 'down'
           : 'up';
-    const timeMs = Math.round(this.now()); // whole ms: the submit encoding has no fractions
-    const { positions } = simulate(this.chart, this.seed, this.inputs, timeMs);
+    const timeMs = this.moveTime(this.run, this.now);
+    const { positions } = this.run.advance(timeMs);
     const from = positions[press.char];
     const to = from === undefined ? null : target(from, dir);
     this.selected = press.char; // stays selected, like after a tap move
     if (to !== null && legalMoves(positions, press.char).includes(to))
-      this.inputs.push({ timeMs, char: press.char, to });
+      this.run.push({ timeMs, char: press.char, to });
+  }
+
+  /**
+   * Whole ms (the submit encoding has no fractions), never before what the run already processed,
+   * so the server's replay from scratch sees exactly the moves in the order this run did.
+   */
+  private moveTime(run: Run, now: () => number): number {
+    return Math.max(Math.round(now()), Math.ceil(run.state.timeMs));
   }
 
   override onPreUpdate() {
-    if (!this.now || !this.view || !this.chart) return;
+    if (!this.now || !this.view || !this.run) return;
     fit(this); // the run isn't rebuilt on resize, so keep the camera on the resized screen
     const t = this.now();
-    const state = simulate(this.chart, this.seed, this.inputs, t);
+    // Whole ms only, so a tap's rounded time is never behind the processed state (see moveTime).
+    const state = this.run.advance(Math.floor(t));
     this.view.draw(state, t, this.selected);
     if (state.over && this.endedAt === null) {
       this.endedAt = t;
@@ -170,7 +188,7 @@ export class Battle extends Scene {
     music.sound?.stop();
     const result = await post<SubmitResponse>('/api/submit', {
       day: session.day,
-      inputs: encodeInputs(this.inputs),
+      inputs: encodeInputs(this.run?.inputs ?? []),
     });
     if (result) session.best = result.best;
     const headline =

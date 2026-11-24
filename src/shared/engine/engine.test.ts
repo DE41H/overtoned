@@ -11,6 +11,7 @@ import {
   LINK_DAMAGE,
   makeChart,
   MOVE_COST_MS,
+  Run,
   simulate,
   START_POSITIONS,
   type Chart,
@@ -146,6 +147,32 @@ test('the record never runs out: score adds up every hit until the song ends', (
   assert.equal(s.over, false);
   assert.ok(s.score > 50, `got ${s.score}`); // past the old 50 HP cap
   assert.equal(s.score % LINK_DAMAGE, 0);
+});
+
+test('a live Run advanced frame by frame matches the server replay from scratch', () => {
+  // Fractional heart times (bpm 133) and frame times, moves at rounded taps, like Battle.
+  const chart = makeChart({ bpm: 133, offsetMs: 37, durationMs: 90_000 }, 11);
+  for (const seed of [1, 2, 3]) {
+    const live = new Run(chart, seed);
+    const next = rng(seed + 100);
+    for (let t = 0; t < chart.durationMs && !live.state.over; t += 16.67) {
+      const s = live.advance(Math.floor(t));
+      if (next() > 0.12) continue;
+      const timeMs = Math.max(Math.round(t + next()), Math.ceil(s.timeMs));
+      const { positions } = live.advance(timeMs);
+      const char = Math.floor(next() * 3);
+      const options = legalMoves(positions, char);
+      const to = options[Math.floor(next() * options.length)];
+      if (to !== undefined) live.push({ timeMs, char, to });
+    }
+    const a = live.advance();
+    const b = simulate(chart, seed, live.inputs);
+    assert.ok(a.moves > 20, `seed ${seed}: only ${a.moves} moves`);
+    assert.deepEqual(
+      [a.score, a.moves, a.hp, a.positions, a.timeMs, a.dead],
+      [b.score, b.moves, b.hp, b.positions, b.timeMs, b.dead]
+    );
+  }
 });
 
 test('a single linked arrow deals no damage', () => {
@@ -284,5 +311,5 @@ test('the attack list has not changed by accident', () => {
     .update(JSON.stringify(LEVELS))
     .digest('hex')
     .slice(0, 16);
-  assert.equal(fingerprint, '9bc17ec46a3dcd33');
+  assert.equal(fingerprint, 'baa1b6c0e71d77d9');
 });

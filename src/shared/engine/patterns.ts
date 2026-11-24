@@ -23,24 +23,41 @@ const bits = (cells: readonly Cell[]) =>
   cells.reduce((m, c) => m | (1 << c), 0);
 const cellsOf = (m: number): Cell[] =>
   [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((c) => m & (1 << c));
-const size = (m: number) => cellsOf(m).length;
+/** Squares in a mask: SWAR popcount, no allocation. */
+const size = (m: number) => {
+  m -= (m >> 1) & 0x55555555;
+  m = (m & 0x33333333) + ((m >> 2) & 0x33333333);
+  return (((m + (m >> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+};
 const mapCells = (m: number, f: (r: number, c: number) => [number, number]) =>
   cellsOf(m).reduce((out, i) => {
     const [r, c] = f(Math.floor(i / 3), i % 3);
     return out | (1 << (r * 3 + c));
   }, 0);
-const rot = (m: number) => mapCells(m, (r, c) => [c, 2 - r]); // 90° clockwise
-const mirror = (m: number) => mapCells(m, (r, c) => [r, 2 - c]);
+// Every transform of every mask, worked out once: later lookups are a single array read.
+const ROT = Int16Array.from({ length: ALL + 1 }, (_, m) =>
+  mapCells(m, (r, c) => [c, 2 - r])
+); // 90° clockwise
+const MIRROR = Int16Array.from({ length: ALL + 1 }, (_, m) =>
+  mapCells(m, (r, c) => [r, 2 - c])
+);
+const rot = (m: number) => ROT[m] ?? 0;
+const mirror = (m: number) => MIRROR[m] ?? 0;
 /** All 8 rotations and reflections of a shape. */
 const images = (m: number) => {
   const out: number[] = [];
   for (let k = 0, x = m; k < 4; k++, x = rot(x)) out.push(x, mirror(x));
   return out;
 };
+/** The smallest of a mask's 8 images: equal for every member of a rotation/reflection family. */
+const CANON = Int16Array.from({ length: ALL + 1 }, (_, m) =>
+  Math.min(...images(m))
+);
+const isCanon = (m: number) => CANON[m] === m;
 /** One shape per family of rotations/reflections, so near-duplicates don't flood the list. */
 const shapes = (n: number) =>
   Array.from({ length: ALL }, (_, i) => i + 1).filter(
-    (m) => size(m) === n && Math.min(...images(m)) === m
+    (m) => size(m) === n && isCanon(m)
   );
 const shift = (m: number, dr: number, dc: number) =>
   cellsOf(m).reduce((out, i) => {
@@ -98,8 +115,11 @@ const sweep = (name: string, groups: number[]) => {
     }
 };
 
-// One-wave strikes: every set of 1–6 squares.
-for (let m = 1; m <= ALL; m++) add(strikeName(m), SLOW_MS, [m]);
+// One-wave strikes: every set of 1–3 squares; bigger ones once per rotation/reflection (plus the
+// named shapes in every orientation), so they don't crowd out the multi-wave families.
+for (let m = 1; m <= ALL; m++)
+  if (size(m) <= 3 || NAMED.has(m) || isCanon(m))
+    add(strikeName(m), SLOW_MS, [m]);
 // Earthquakes roll rows or columns across; landslides roll diagonal stripes from a corner.
 sweep('Earthquake', ROWS);
 sweep('Earthquake', COLS);
@@ -152,6 +172,45 @@ for (const n of [1, 2, 3])
         waves.push(m);
       if (waves.length > 1) bothSpeeds('Chase', waves);
     }
+// Orbit: an arc of the outer ring steps one square round per wave.
+const RING = [0, 1, 2, 5, 8, 7, 6, 3]; // clockwise from the top-left corner
+const arc = (from: number, len: number) =>
+  bits(RING.filter((_, i) => (((i - from) % 8) + 8) % 8 < len));
+for (const len of [2, 3])
+  for (const from of [0, 1])
+    for (const dir of [1, -1])
+      for (const waves of [4, 6])
+        bothSpeeds(
+          'Orbit',
+          Array.from({ length: waves }, (_, k) => arc(from + k * dir, len))
+        );
+// Snake: a short segment slithers along a zigzag path through the grid.
+const ZIGZAG = [0, 1, 2, 5, 4, 3, 6, 7, 8];
+for (const path of [ZIGZAG, ZIGZAG.map((c) => (c % 3) * 3 + Math.floor(c / 3))])
+  for (const order of [path, [...path].reverse()])
+    for (const len of [2, 3])
+      for (let from = 0; from + 3 + len <= 9; from += 2)
+        bothSpeeds(
+          'Snake',
+          Array.from({ length: 4 }, (_, k) =>
+            bits(order.slice(from + k, from + k + len))
+          )
+        );
+// Bloom grows from a corner one diagonal stripe at a time; Wilt shrinks back into it.
+for (
+  let k = 0, grow = [BANDS[0] ?? 0, bits([0, 1, 3]), bits([0, 1, 2, 3, 4, 6])];
+  k < 4;
+  k++, grow = grow.map(rot)
+) {
+  bothSpeeds('Bloom', grow);
+  bothSpeeds('Wilt', [...grow].reverse());
+}
+// Squeeze: both outer rows (or columns), then the middle one. Slow only, like Swap.
+for (const lines of [ROWS, COLS]) {
+  const [a = 0, mid = 0, b = 0] = lines;
+  add('Squeeze', SLOW_MS, [a | b, mid]);
+  add('Squeeze', SLOW_MS, [mid, a | b]);
+}
 // Rain: a few random drops per wave (fixed seed, so the list never changes).
 const drop = rng(1234);
 while (drafts.length < 1000) {
@@ -164,10 +223,21 @@ while (drafts.length < 1000) {
   add('Rain', drop() < 0.5 ? SLOW_MS : FAST_MS, waves);
 }
 
-/** How hard a pattern is: how much of the grid one wave covers, plus how many waves and how fast. */
+/**
+ * How hard a pattern is: how much of the grid one wave covers, plus every later wave, weighted by how
+ * many squares it newly threatens (a Swap hits exactly where you just fled) and how little time it gives.
+ */
 const difficulty = (d: Draft) =>
   Math.max(...d.masks.map(size)) +
-  (d.masks.length - 1) * (d.gapMs === FAST_MS ? 2 : 1.2) +
+  d.masks
+    .slice(1)
+    .reduce(
+      (n, m, k) =>
+        n +
+        (d.gapMs === FAST_MS ? 1.7 : 1) *
+          (0.6 + 0.3 * size(m & ~(d.masks[k] ?? 0))),
+      0
+    ) +
   d.masks.reduce((n, m) => n + size(m), 0) / 100;
 
 /** Every pattern, easiest first, split into LEVEL_COUNT equal levels (about 100 each). */

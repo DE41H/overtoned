@@ -42,9 +42,21 @@ export function mix(a: number, b: number, t: number): number {
   return ch(16) | ch(8) | ch(0);
 }
 
-/** CSS colour for a 0xRRGGBB number, for drawing on a 2D canvas. */
+const rgbaCache = new Map<number, string>();
+/**
+ * CSS colour for a 0xRRGGBB number, for drawing on a 2D canvas. Alpha is kept to 1/1000 (finer than
+ * the canvas's 8 bits), so the strings repeat and are built once: the battle asks for hundreds a frame.
+ */
 export function rgba(c: number, a = 1): string {
-  return `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`;
+  const q = a >= 1 ? 1000 : a > 0 ? Math.round(a * 1000) : 0; // the canvas clamps alpha too
+  const key = c * 2048 + q;
+  let css = rgbaCache.get(key);
+  if (css === undefined) {
+    if (rgbaCache.size > 8192) rgbaCache.clear();
+    css = `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${q / 1000})`;
+    rgbaCache.set(key, css);
+  }
+  return css;
 }
 
 /** 0→1 over `ms` after `since`, clamped; 1 when the event never happened. */

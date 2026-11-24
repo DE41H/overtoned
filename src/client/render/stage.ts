@@ -1,6 +1,6 @@
 import { legalMoves } from '../../shared/engine/engine';
 import { COLORS, easeOut, progress } from '../theme';
-import { center, type Frame } from './frame';
+import { center, LAUNCH_MS, waveStart, type Frame } from './frame';
 import type { Pen } from './pen';
 
 /**
@@ -52,7 +52,10 @@ export function drawAttack({
     const left = Math.max(0, run.dueMs - now);
     const frac = Math.min(1, left / run.stepMs);
     tick = ((left % 1000) / 1000) ** 6;
-    for (const c of run.pattern.steps[run.step] ?? []) {
+    const start = waveStart(s);
+    (run.pattern.steps[run.step] ?? []).forEach((c, i) => {
+      // Each square lights up as the record's note reaches it (see volley.ts).
+      if (now < start + i * 45 + LAUNCH_MS * 0.8) return;
       const { x, y } = center(L, c);
       hatch(
         b,
@@ -65,7 +68,7 @@ export function drawAttack({
       b.lineStyle(2.5 + 2.5 * jolt, COLORS.alarm, 0.5 + 0.5 * (1 - frac));
       b.strokeRoundedRect(x - s2 / 2, y - s2 / 2, s2, s2, 14);
       counts[c] = Math.ceil(left / 1000);
-    }
+    });
     for (const c of run.pattern.steps[run.step + 1] ?? []) {
       const { x, y } = center(L, c);
       b.lineStyle(2, COLORS.alarm, 0.35).strokeRoundedRect(

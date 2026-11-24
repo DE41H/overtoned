@@ -15,7 +15,7 @@ import { trackForDay } from '../../shared/tracks';
 const lbKey = (day: string) => `lb:${day}`; // sorted set: username → best score
 
 const MAX_INPUTS = 5000;
-const TOP_N = 50;
+const TOP_N = 25;
 
 export const api = new Hono();
 

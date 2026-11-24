@@ -6,14 +6,18 @@ import {
   Flags,
   type SceneConstructor,
 } from 'excalibur';
+import { session } from './api';
+import { loadMusic } from './clock';
 import { CSS } from './theme';
 import { Battle } from './scenes/Battle';
 import { Boot } from './scenes/Boot';
 import { Demo } from './scenes/Demo';
 import { Leaderboard } from './scenes/Leaderboard';
 import { Menu } from './scenes/Menu';
-import { Preloader } from './scenes/Preloader';
 import { Results } from './scenes/Results';
+
+// Start on the song right away (today's id is known locally; Boot corrects it if the server disagrees).
+void loadMusic(session.trackId);
 
 // The battle view redraws a full-screen 2D canvas every frame; in WebGL mode that would be a texture upload per frame.
 Flags.useCanvasGraphicsContext();
@@ -35,9 +39,9 @@ const game = new Engine({
   displayMode: DisplayMode.FillContainer,
   backgroundColor: Color.fromHex(CSS.bg),
   suppressPlayButton: true,
+  enableCanvasTransparency: false, // the page is opaque; lets the browser skip blending the canvas
   scenes: {
     Boot,
-    Preloader,
     Menu: withFade(Menu),
     Demo: withFade(Demo),
     Battle: withFade(Battle),

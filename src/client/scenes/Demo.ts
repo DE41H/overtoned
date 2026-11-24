@@ -1,4 +1,4 @@
-import { simulate } from '../../shared/engine/engine';
+import { Run } from '../../shared/engine/engine';
 import demo from '../demo-inputs.json';
 import { GridView } from '../render/view';
 import { button, Screen } from '../ui';
@@ -8,6 +8,7 @@ const SELECT_LEAD_MS = 700; // show the fighter selected this long before each s
 // The demo is a recorded input list replayed through the real engine, not a video.
 export class Demo extends Screen {
   private view: GridView | null = null;
+  private run: Run | null = null;
   private t0: number | null = null;
   private done = false;
 
@@ -15,11 +16,12 @@ export class Demo extends Screen {
     this.done = false;
     this.t0 = null;
     this.view = new GridView(this, demo.chart, ' ', 76);
+    this.run = new Run(demo.chart, demo.seed, demo.inputs);
     button(this, W / 2, H - 40, 'Skip', () => this.finish(), false);
   }
 
   override onPreUpdate() {
-    if (this.done || !this.view) return;
+    if (this.done || !this.view || !this.run) return;
     // Start the clock on the first frame, not in build(): a slow audio decode can stall the
     // loop and make the first frame jump seconds ahead, which used to skip the whole demo.
     this.t0 ??= performance.now(); // fine here: no music to stay in sync with
@@ -27,11 +29,7 @@ export class Demo extends Screen {
     const upcoming = demo.inputs.find(
       (i) => i.timeMs > now && i.timeMs - now <= SELECT_LEAD_MS
     );
-    this.view.draw(
-      simulate(demo.chart, demo.seed, demo.inputs, now),
-      now,
-      upcoming?.char ?? null
-    );
+    this.view.draw(this.run.advance(now), now, upcoming?.char ?? null);
     this.view.setTitle(
       demo.captions.filter((c) => c.timeMs <= now).at(-1)?.text ?? ''
     );

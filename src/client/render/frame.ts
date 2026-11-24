@@ -5,6 +5,12 @@ import type { Pen } from './pen';
 export const FINAL_MS = 600; // pattern flourishes play in a wave's last moments
 export const BEAM_MS = 160; // link beams draw between teammates
 export const BOLT_MS = 380; // then bolts fly up and land on the record
+export const LAUNCH_MS = 520; // the record fires a wave's notes down onto its squares
+
+/** When the running wave started counting down: the previous landing, or the start of the run. */
+export function waveStart(s: State): number {
+  return s.lastLanding?.timeMs ?? 0;
+}
 
 export type Layout = {
   gx: number;

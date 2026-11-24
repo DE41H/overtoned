@@ -26,73 +26,34 @@ export class Leaderboard extends Screen {
     const rows = this.data?.top ?? [];
     const me = this.data?.me ?? null;
     const showMe = me !== null && !rows.some((r) => r.rank === me.rank);
-    const PER_COL = 25;
-    const cols = rows.length > PER_COL ? 2 : 1;
-    const lines =
-      Math.max(1, Math.min(rows.length, PER_COL)) + (showMe ? 1.5 : 0);
+    const lines = Math.max(1, rows.length) + (showMe ? 1.5 : 0);
     // 25 rows have to fit a phone, so rows shrink with the screen height.
-    const rowH = Math.max(18, Math.min(30, (H - 60 - 94 - 16) / lines));
+    const rowH = Math.max(18, Math.min(32, (H - 60 - 94 - 16) / lines));
     const fs = Math.round(rowH * 0.6);
     const total = 60 + lines * rowH + 40 + 54;
     let y = Math.max(8, (H - total) / 2);
     label(this, W / 2, y + 22, 'Today', 34);
     y += 60;
-    const top = y;
 
-    const gutter = 16;
-    const colW = Math.min(320, (W - 32 - gutter * (cols - 1)) / cols);
-    const x0 = W / 2 - (colW * cols + gutter * (cols - 1)) / 2;
-    const row = (
-      col: number,
-      ry: number,
-      e: LeaderboardEntry,
-      mine: boolean
-    ) => {
-      const left = x0 + col * (colW + gutter);
+    const colW = Math.min(320, W - 48);
+    const left = (W - colW) / 2;
+    const rankW = fs * 1.8;
+    const maxChars = Math.floor((colW - rankW - fs * 3) / (fs * 0.55));
+    const row = (e: LeaderboardEntry, mine: boolean) => {
       const color = mine ? CSS.gold : CSS.paper;
-      const mid = ry + rowH / 2;
-      const rankW = fs * 1.6;
-      const maxChars = Math.max(
-        4,
-        Math.floor((colW - rankW - fs * 2.6) / (fs * 0.6))
-      );
+      const mid = y + rowH / 2;
       const name =
         e.username.length > maxChars
           ? `${e.username.slice(0, maxChars - 1)}…`
           : e.username;
-      label(
-        this,
-        left + rankW,
-        mid,
-        `${e.rank}`,
-        fs * 0.8,
-        'ui', // the hand font's digits overhang and get clipped when right-aligned
-        CSS.muted,
-        undefined,
-        TextAlign.Right
-      );
-      label(
-        this,
-        left + rankW + 8,
-        mid,
-        name,
-        fs * 0.85,
-        'ui',
-        color,
-        undefined,
-        TextAlign.Left
-      );
-      label(
-        this,
-        left + colW,
-        mid,
-        `${e.score}`,
-        fs * 1.1,
-        'display',
-        color,
-        undefined,
-        TextAlign.Right
-      );
+      // prettier-ignore
+      {
+        // Ranks use the UI font: the hand font's digits overhang and get clipped when right-aligned.
+        label(this, left + rankW, mid, `${e.rank}`, fs * 0.8, 'ui', CSS.muted, undefined, TextAlign.Right);
+        label(this, left + rankW + 10, mid, name, fs * 0.85, 'ui', color, undefined, TextAlign.Left);
+        label(this, left + colW, mid, `${e.score}`, fs * 1.1, 'display', color, undefined, TextAlign.Right);
+      }
+      y += rowH;
     };
 
     if (this.loading || rows.length === 0) {
@@ -102,21 +63,13 @@ export class Leaderboard extends Screen {
           ? 'No scores yet today. Be the first.'
           : 'Leaderboard unavailable offline.';
       label(this, W / 2, y + rowH / 2, msg, 16, 'ui', CSS.muted, W - 48);
+      y += rowH;
     }
-    rows.forEach((r, i) =>
-      row(
-        Math.floor(i / PER_COL),
-        top + (i % PER_COL) * rowH,
-        r,
-        r.username === session.username
-      )
-    );
-    y = top + Math.max(1, Math.min(rows.length, PER_COL)) * rowH;
+    for (const r of rows) row(r, r.username === session.username);
     if (showMe) {
       label(this, W / 2, y + rowH / 4, '…', 18, 'ui', CSS.muted);
       y += rowH / 2;
-      row(0, y, me, true);
-      y += rowH;
+      row(me, true);
     }
     y += 40;
     button(
