@@ -21,7 +21,7 @@ You are writing a Devvit web application that will be executed on Reddit.com.
   - `engine/`: `engine.ts` (rules, countdowns, levels), `patterns.ts` (the 1,000 attacks), `links.ts`, `rng.ts`, `engine.test.ts`
   - `tracks.ts`: one row per day of song metadata (+ `tracks.test.ts`)
   - `api.ts`: request/response types for the endpoints
-- `/src/client` details: `scenes/` (Boot, Preloader, Menu, Demo, Battle, Results), `grid.ts` + `ui.ts` (drawing and animation, no rules), `theme.ts` (colours, fonts, easing), `clock.ts` (audio clock + calibration), `api.ts` (server calls), `demo-inputs.json` (the scripted ghost run: its own fixed chart, inputs, captions)
+- `/src/client` details: `scenes/` (Boot, Preloader, Menu, Demo, Battle, Results), `render/` (battle drawing, one file per part: `view.ts` runs the frame, `pen.ts` records draw calls, `frame.ts` layout + shared frame data; no rules), `ui.ts` (labels, buttons, screens), `theme.ts` (colours, fonts, easing), `clock.ts` (audio clock + calibration), `api.ts` (server calls), `demo-inputs.json` (the scripted ghost run: its own fixed chart, inputs, captions)
 - `/src/server` details: `routes/` (`api.ts`, `menu.ts`, `triggers.ts`), `core/post.ts` (creates the game post)
 - `/public`: copied as-is into the client build. `public/audio/<id>.mp3` holds one file per daily song; `public/fonts/` holds the bundled font.
 - Root config (`package.json`, `devvit.json`, `tsconfig*.json`, `vite.config.ts`, `eslint.config.js`) stays in the root so the tools find it without flags.
@@ -78,10 +78,11 @@ A daily battle on a 3×3 grid, set to the day's song. You control 3 fighters; th
 
 ### Visual design
 
-A midnight concert. The opponent is a living vinyl record (spins with the song, pulses on the beat, winces when hit); it is the one bold element, everything else stays quiet.
+A sketchbook page, OMORI-style: black pen lines on off-white paper, muted pastels, no glows or shadows. The opponent is a living vinyl record (spins with the song, pulses on the beat, winces when hit); it is the one bold element, everything else stays quiet.
 
-- Palette (`src/client/theme.ts`): ink plum `#1A1030`, stage velvet `#2B1B4A`, footlight gold `#F4C95D` (selection, your attacks), fighters brass `#FF8A3D` / verdigris `#3CC9B0` / lilac `#7AA2FF`, alarm `#FF3B4E` (incoming), ash `#5A5566` (no HP), paper `#F6EFE3` (text).
-- Type: Noto Serif Display Bold Italic (OFL, in `public/fonts/`) for titles and numbers; the system UI font for small text and buttons.
+- Palette (`src/client/theme.ts`): page `#F3EFE6`, ink `#1C1A1F` (lines, text, faces), tiles `#E7E1D4`, marker yellow `#D29B1C` (selection, your attacks), fighters peach `#F0A37A` / mint `#7CC4B0` / periwinkle `#9FB1E6`, alarm `#D6453D` (incoming), ash `#BAB4AA` (no HP).
+- Every stroke goes through `render/sketch.ts` (via `Pen`): lines bow and overshoot, circles wobble, each traced twice. Wobble is seeded per stroke so lines don't boil.
+- Type: Patrick Hand (OFL, in `public/fonts/`), a handwritten face, for titles and numbers; the system UI font for small text and buttons.
 - Fighters are framed tiles; each arrow is a glowing bar plus a notch on that edge of the frame.
 - All gameplay animation is computed from the audio clock and event times in engine state, so the demo and replays animate identically.
 

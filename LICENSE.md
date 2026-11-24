@@ -31,7 +31,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Third-party assets keep their own licenses and are not covered above:
 
-- Fonts in `public/fonts/` (Noto Serif Display) are under the SIL Open Font
+- Fonts in `public/fonts/` (Patrick Hand) are under the SIL Open Font
   License 1.1.
 - Songs in `public/audio/` are under the license listed for each track in
   `src/shared/tracks.ts`.

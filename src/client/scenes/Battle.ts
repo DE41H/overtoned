@@ -12,7 +12,7 @@ import { daySeed } from '../../shared/engine/rng';
 import { trackForDay } from '../../shared/tracks';
 import { devScene, post, session } from '../api';
 import { music, startClock } from '../clock';
-import { GridView } from '../grid';
+import { GridView } from '../render/view';
 import { CSS, FIGHTER_NAMES } from '../theme';
 import { fit, label } from '../ui';
 

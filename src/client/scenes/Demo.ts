@@ -1,7 +1,7 @@
 import { simulate } from '../../shared/engine/engine';
 import { post, session } from '../api';
 import demo from '../demo-inputs.json';
-import { GridView } from '../grid';
+import { GridView } from '../render/view';
 import { button, Screen } from '../ui';
 
 const SELECT_LEAD_MS = 700; // show the fighter selected this long before each scripted move

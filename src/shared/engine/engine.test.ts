@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import {
   ATTACK_COUNTDOWN_MS,
@@ -251,4 +252,15 @@ test('levels unlock with moves, and attacks never come from a locked level', () 
     }
   }
   assert.ok(seenTop > 1);
+});
+
+// Attacks are picked by position in LEVELS, so any change to the list changes every day's attacks
+// and the scores the server replays. If this fails on purpose, ship the change at a UTC day boundary
+// and paste the new fingerprint.
+test('the attack list has not changed by accident', () => {
+  const fingerprint = createHash('sha256')
+    .update(JSON.stringify(LEVELS))
+    .digest('hex')
+    .slice(0, 16);
+  assert.equal(fingerprint, '9bc17ec46a3dcd33');
 });

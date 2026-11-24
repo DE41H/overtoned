@@ -1,16 +1,18 @@
 import type { Song } from './engine/engine.ts';
 
-export type Track = Song & {
-  day: string;
-  id: string;
-  title: string;
-  artist: string;
-  license: string; // CC0 preferred; CC-BY also needs on-screen credit
-  source: string; // where the audio came from, so the license can be checked
-};
+export type Track = Readonly<
+  Song & {
+    day: `${number}-${number}-${number}`; // "YYYY-MM-DD", UTC
+    id: string; // audio file is public/audio/<id>.mp3
+    title: string;
+    artist: string;
+    license: string; // CC0 preferred; CC-BY also needs on-screen credit
+    source: string; // where the audio came from, so the license can be checked
+  }
+>;
 
-// One row per day ("YYYY-MM-DD", UTC), audio at public/audio/<id>.mp3. A day with no row replays the latest earlier one.
-export const TRACKS: readonly Track[] = [
+// One row per day, oldest first. A day with no row replays the latest earlier one. Rules are checked in tracks.test.ts.
+export const TRACKS = [
   {
     day: '2026-11-23',
     id: 'test',
@@ -22,13 +24,8 @@ export const TRACKS: readonly Track[] = [
     offsetMs: 0,
     durationMs: 180_000,
   },
-];
+] as const satisfies readonly Track[];
 
 export function trackForDay(day: string): Track {
-  const past = TRACKS.filter((t) => t.day <= day).sort((a, b) =>
-    a.day.localeCompare(b.day)
-  );
-  const track = past.at(-1) ?? TRACKS[0];
-  if (!track) throw new Error('TRACKS is empty');
-  return track;
+  return TRACKS.findLast((t) => t.day <= day) ?? TRACKS[0];
 }

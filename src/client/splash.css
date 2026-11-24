@@ -1,20 +1,20 @@
 /* Uses the game's display font only if it is already cached; the feed never waits on a download. */
 @font-face {
   font-family: 'Overtoned Display';
-  src: url('/fonts/NotoSerifDisplay-BoldItalic.ttf') format('truetype');
-  font-weight: 700;
-  font-style: italic;
+  src: url('/fonts/PatrickHand-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
   font-display: optional;
 }
 
 :root {
-  --ink: #1a1030;
-  --velvet: #2b1b4a;
-  --groove: #3d2a63;
-  --gold: #f4c95d;
-  --paper: #f6efe3;
-  --muted: #a99cc4;
-  --display: 'Overtoned Display', Georgia, 'Noto Serif', serif;
+  --ink: #1c1a1f;
+  --page: #f3efe6;
+  --groove: #55505c;
+  --gold: #d29b1c;
+  --paper: #1c1a1f;
+  --muted: #8a8478;
+  --display: 'Overtoned Display', 'Comic Sans MS', cursive;
   --ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -27,7 +27,7 @@
 html,
 body {
   height: 100%;
-  background: var(--ink);
+  background: var(--page);
   color: var(--paper);
   font-family: var(--ui);
 }
@@ -60,8 +60,7 @@ body {
       var(--groove) 41.5%,
       transparent 43%
     ),
-    repeating-radial-gradient(circle, #140b26 0 5px, var(--groove) 5px 6px);
-  box-shadow: 0 0 0 10px rgba(244, 201, 93, 0.07);
+    repeating-radial-gradient(circle, var(--ink) 0 5px, var(--groove) 5px 6px);
   display: grid;
   place-items: center;
   animation: spin 6s linear infinite;
@@ -94,8 +93,7 @@ body {
 
 h1 {
   font-family: var(--display);
-  font-style: italic;
-  font-weight: 700;
+  font-weight: 400;
   font-size: clamp(26px, 7vw, 40px);
   line-height: 1.05;
 }
@@ -104,7 +102,7 @@ h1 {
   margin-top: 6px;
   font-size: 15px;
   font-weight: 700;
-  color: var(--gold);
+  color: #b8850f;
 }
 
 .song span,
@@ -126,7 +124,7 @@ h1 {
   font: 700 16px var(--ui);
   color: var(--ink);
   background: var(--gold);
-  border: 0;
+  border: 2px solid var(--ink);
   border-radius: 999px;
   padding: 12px clamp(18px, 6vw, 26px);
   white-space: nowrap;

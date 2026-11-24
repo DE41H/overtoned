@@ -96,11 +96,8 @@ function recordGraphic(r: number) {
     smoothing: true,
     quality: Math.min(3, devicePixelRatio || 1),
     draw: (ctx) => {
-      circle(ctx, 1.25);
-      ctx.fillStyle = rgba(COLORS.gold, 0.08);
-      ctx.fill();
       circle(ctx, 1);
-      ctx.fillStyle = '#140b26';
+      ctx.fillStyle = rgba(COLORS.ink);
       ctx.fill();
       ctx.lineWidth = 1;
       ctx.strokeStyle = rgba(COLORS.velvetLine, 0.9);
@@ -109,7 +106,7 @@ function recordGraphic(r: number) {
         ctx.stroke();
       }
       ctx.lineWidth = 3;
-      ctx.strokeStyle = rgba(COLORS.paper, 0.12);
+      ctx.strokeStyle = rgba(COLORS.bg, 0.2);
       ctx.beginPath();
       ctx.arc(s / 2, s / 2, r * 0.8, -2.4, -1.7);
       ctx.stroke();

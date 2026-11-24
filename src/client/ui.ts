@@ -13,6 +13,7 @@ import {
   type SceneActivationContext,
   type Subscription,
 } from 'excalibur';
+import { sketchRect } from './render/sketch';
 import { COLORS, CSS, FONTS, rgba } from './theme';
 
 /** Points the camera at the middle of the screen, so world coordinates equal screen pixels. Returns the screen size. */
@@ -57,7 +58,7 @@ export function label(
 ): Label {
   // Wrap whole words ourselves: Excalibur's maxWidth breaks lines mid-word.
   if (measurer && maxWidth !== undefined) {
-    measurer.font = `${font === 'display' ? 'italic ' : ''}bold ${size}px ${FONTS[font]}`;
+    measurer.font = `${font === 'display' ? '' : 'bold '}${size}px ${FONTS[font]}`;
     text = wrap(measurer, text, maxWidth).join('\n');
   }
   const l = new Label({
@@ -68,8 +69,8 @@ export function label(
       family: FONTS[font],
       size,
       unit: FontUnit.Px,
-      style: font === 'display' ? FontStyle.Italic : FontStyle.Normal,
-      bold: true,
+      style: FontStyle.Normal,
+      bold: font === 'ui', // the hand font has one weight; faux bold smears it
       textAlign: TextAlign.Center,
       baseAlign: BaseAlign.Middle,
       lineHeight: size * 1.1,
@@ -80,7 +81,7 @@ export function label(
   return l;
 }
 
-/** Pill button: gold for the main action, outlined for the rest. Presses with a quick squash. */
+/** Hand-drawn box button: marker-filled for the main action, outlined for the rest. Presses with a quick squash. */
 export function button(
   scene: Scene,
   x: number,
@@ -101,21 +102,22 @@ export function button(
     smoothing: true,
     quality: Math.min(3, devicePixelRatio || 1),
     draw: (ctx) => {
-      ctx.beginPath();
       if (primary) {
-        ctx.roundRect(0, 0, w, h, h / 2);
+        ctx.beginPath();
+        ctx.roundRect(5, 5, w - 10, h - 10, 8);
         ctx.fillStyle = rgba(COLORS.gold);
         ctx.fill();
-      } else {
-        ctx.roundRect(1, 1, w - 2, h - 2, h / 2 - 1);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = rgba(COLORS.gold, 0.75);
-        ctx.stroke();
       }
+      ctx.beginPath();
+      sketchRect(ctx, 5, 5, w - 10, h - 10, text.length);
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = rgba(COLORS.ink, primary ? 1 : 0.7);
+      ctx.stroke();
       ctx.font = font;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = primary ? '#1a1030' : CSS.paper;
+      ctx.fillStyle = CSS.ink;
       ctx.fillText(text, w / 2, h / 2);
     },
   });

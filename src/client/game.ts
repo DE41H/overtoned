@@ -1,4 +1,5 @@
 import { Color, DisplayMode, Engine, Flags } from 'excalibur';
+import { CSS } from './theme';
 import { Battle } from './scenes/Battle';
 import { Boot } from './scenes/Boot';
 import { Demo } from './scenes/Demo';
@@ -12,7 +13,7 @@ Flags.useCanvasGraphicsContext();
 const game = new Engine({
   canvasElementId: 'game',
   displayMode: DisplayMode.FillContainer,
-  backgroundColor: Color.fromHex('#1a1030'),
+  backgroundColor: Color.fromHex(CSS.bg),
   suppressPlayButton: true,
   scenes: { Boot, Preloader, Menu, Demo, Battle, Results },
 });
