@@ -26,7 +26,7 @@ export const FONTS = {
   ui: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
 } as const;
 
-export const FIGHTER_NAMES = ['Brass', 'Verdigris', 'Lilac'] as const;
+export const FIGHTER_NAMES = ['Orange', 'Green', 'Blue'] as const;
 
 /** True when the player asked the OS for less motion: no shakes or big flashes. */
 export const REDUCED_MOTION =

@@ -35,12 +35,9 @@ export class Preloader extends Scene {
         sceneActivationData: {
           score: 27,
           result: null,
-          headline: 'Verdigris fell',
+          headline: 'Green fell',
         },
       });
-    else
-      void this.engine.goToScene(
-        devScene ?? (session.demoSeen ? 'Menu' : 'Demo')
-      );
+    else void this.engine.goToScene(devScene ?? 'Menu');
   }
 }

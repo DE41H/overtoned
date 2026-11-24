@@ -14,7 +14,6 @@ export type Layout = {
   rx: number;
   ry: number;
   r: number;
-  hpY: number;
   hudY: number;
   titleY: number;
   titleFont: number;
@@ -45,8 +44,7 @@ export type Shake = (
 ) => void;
 
 /**
- * One vertical stack, centred: caption (two lines reserved so it never jumps), record, HP row,
- * grid, HUD. Every piece scales from the space left over, so nothing overlaps on small phones.
+ * One vertical stack, centred: caption (two lines reserved so it never jumps), record, grid, HUD. Every piece scales from the space left over, so nothing overlaps on small phones.
  */
 export function layout(
   W: number,
@@ -58,15 +56,14 @@ export function layout(
   const titleFont = W < 360 || H < 640 ? 18 : 21;
   const titleH = title ? Math.ceil(titleFont * 1.3 * 2) : 0;
   const r = Math.max(24, Math.min(W * 0.14, H * 0.085, 80));
-  const hpH = 44; // bar, then the attack name and hp count, then room above the grid frame
-  const hudH = 60; // level line, then damage and level
-  const fixed = 2 * M + titleH + r * 2.25 + 18 + hpH + hudH + bottomPad;
+  const gap = 28; // record to grid frame
+  const hudH = 52; // attack name and score
+  const fixed = 2 * M + titleH + r * 2.25 + gap + hudH + bottomPad;
   const size = Math.max(150, Math.min(W - 2 * M - 16, H - fixed, 480));
   const y0 = Math.max(0, (H - fixed - size) / 2);
   const titleY = y0 + M + titleH;
   const ry = titleY + 6 + r * 1.25;
-  const hpY = ry + r + 12;
-  const gy = hpY + hpH;
+  const gy = ry + r + gap;
   return {
     gx: (W - size) / 2,
     gy,
@@ -75,8 +72,7 @@ export function layout(
     rx: W / 2,
     ry,
     r,
-    hpY,
-    hudY: gy + size + 44,
+    hudY: gy + size + 34,
     titleY,
     titleFont,
     hudFont: Math.round(Math.max(18, Math.min(size * 0.07, 28))),

@@ -12,7 +12,7 @@ export class Menu extends Screen {
     const titleSize = compact ? 40 : 48;
     const best = session.best !== null;
     const rest =
-      20 + titleSize + 12 + 40 + 28 + 26 + 22 + (best ? 24 : 0) + 36 + 122;
+      20 + titleSize + 12 + 20 + 28 + 26 + 22 + (best ? 24 : 0) + 36 + 122;
     // The record takes whatever height is left, so the buttons always fit.
     const r = Math.max(
       36,
@@ -29,16 +29,8 @@ export class Menu extends Screen {
 
     label(this, W / 2, y + titleSize / 2, 'Overtoned', titleSize);
     y += titleSize + 12;
-    label(
-      this,
-      W / 2,
-      y + 20,
-      'Dodge the countdown.\nEvery move speeds it up.',
-      15,
-      'ui',
-      CSS.muted
-    );
-    y += 40 + 28;
+    label(this, W / 2, y + 10, 'Survive the song.', 15, 'ui', CSS.muted);
+    y += 20 + 28;
     label(
       this,
       W / 2,
@@ -57,7 +49,7 @@ export class Menu extends Screen {
         this,
         W / 2,
         y + 12,
-        `Your best today: ${session.best} damage`,
+        `Your best: ${session.best}`,
         15,
         'ui',
         CSS.gold
@@ -76,7 +68,7 @@ export class Menu extends Screen {
       this,
       W / 2,
       y + 27 + 68,
-      'How to play',
+      'Demo',
       () => void this.engine.goToScene('Demo'),
       false
     );

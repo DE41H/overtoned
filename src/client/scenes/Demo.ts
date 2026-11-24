@@ -1,5 +1,4 @@
 import { simulate } from '../../shared/engine/engine';
-import { post, session } from '../api';
 import demo from '../demo-inputs.json';
 import { GridView } from '../render/view';
 import { button, Screen } from '../ui';
@@ -42,8 +41,6 @@ export class Demo extends Screen {
   private finish() {
     if (this.done) return;
     this.done = true;
-    if (!session.demoSeen) void post('/api/demo-seen');
-    session.demoSeen = true;
     void this.engine.goToScene('Menu');
   }
 }

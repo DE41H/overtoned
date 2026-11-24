@@ -28,7 +28,7 @@
     { "timeMs": 12200, "char": 2, "to": 2 }
   ],
   "captions": [
-    { "timeMs": 0, "text": "Tap a fighter, then a gold square to move it." },
+    { "timeMs": 0, "text": "Tap a fighter, then a gold square. Or swipe it." },
     { "timeMs": 800, "text": "Red squares get hit when their countdown ends." },
     { "timeMs": 2100, "text": "Both arrows on teammates hits the record." },
     {
@@ -42,7 +42,7 @@
     },
     {
       "timeMs": 9700,
-      "text": "Every hit greys a fighter. Fully grey and the run ends."
+      "text": "3 lives each. Watch their faces; lose one fighter and it ends."
     },
     { "timeMs": 11500, "text": "Grab hearts to heal." }
   ]

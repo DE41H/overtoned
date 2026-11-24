@@ -8,7 +8,6 @@ export const session: InitResponse = {
   username: null,
   day: today,
   trackId: trackForDay(today).id,
-  demoSeen: false,
   best: null,
 };
 
@@ -24,6 +23,19 @@ export async function loadSession(): Promise<void> {
     if (res.ok) Object.assign(session, await res.json());
   } catch (err) {
     console.error('init failed, playing offline', err);
+  }
+}
+
+/** GET JSON; resolves to the parsed body, or null on any failure. */
+export async function get<T>(path: string): Promise<T | null> {
+  try {
+    const res = await fetch(path);
+    if (!res.ok) return null;
+    const data: T = await res.json();
+    return data;
+  } catch (err) {
+    console.error(`GET ${path} failed`, err);
+    return null;
   }
 }
 

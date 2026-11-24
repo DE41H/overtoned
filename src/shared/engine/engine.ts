@@ -41,8 +41,8 @@ export type State = {
   arrows: Dir[][];
   /** Per character; the run is lost as soon as any of them reaches 0. */
   hp: number[];
-  enemyHp: number;
   moves: number;
+  /** Total link damage dealt; the record never runs out. */
   score: number;
   over: boolean;
   /** The character that ran out of HP, if that is how the run ended. */
@@ -61,8 +61,7 @@ export type State = {
 
 // Placeholder tuning, see "Game design" in AGENTS.md.
 export const START_POSITIONS: readonly Cell[] = [6, 4, 8];
-export const CHAR_HP = 5;
-export const ENEMY_HP = 50;
+export const CHAR_HP = 3;
 export const LINK_DAMAGE = 3;
 export const HEART_CHANCE_PER_BEAT = 0.005;
 export const ATTACK_COUNTDOWN_MS = 5000;
@@ -147,7 +146,6 @@ export function simulate(
     positions: [...START_POSITIONS],
     arrows: rollArrows(nextArrows),
     hp: START_POSITIONS.map(() => CHAR_HP),
-    enemyHp: ENEMY_HP,
     moves: 0,
     score: 0,
     over: false,
@@ -217,7 +215,7 @@ export function simulate(
       lastInputT = input.timeMs;
       move(s, input, nextArrows);
     }
-    if (s.dead !== null || s.enemyHp <= 0) s.over = true;
+    if (s.dead !== null) s.over = true;
   }
   if (!s.over) s.timeMs = end;
   if (end >= chart.durationMs) s.over = true;
@@ -264,8 +262,7 @@ function move(s: State, { char, to }: Input, nextArrows: () => number): void {
       .map((t) => ({ from, to: t }))
   );
   s.lastHit = { timeMs: s.timeMs, damage, beams };
-  s.enemyHp = Math.max(0, s.enemyHp - damage);
-  s.score = ENEMY_HP - s.enemyHp;
+  s.score += damage;
   // Every successful attack rerolls everyone's arrows, so the same link can't be farmed.
   s.arrows = rollArrows(nextArrows);
   s.arrowsMs = s.timeMs;

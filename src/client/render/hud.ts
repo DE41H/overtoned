@@ -1,37 +1,41 @@
-import { LEVEL_MOVES, levelFor } from '../../shared/engine/engine';
-import { COLORS, CSS } from '../theme';
+import { CSS, easeOut, progress } from '../theme';
 import type { Frame } from './frame';
 
 /**
- * Damage dealt on the left, attack level on the right, and a line filling toward the next level.
- * `bump` > 1 scales and gilds the level label just after a level-up.
+ * Under the grid: the running attack's name on the left (slides in when a new one starts, `nameMs`)
+ * and the score on the right, which ticks up and swells when the bolts land.
  */
-export function drawHud({ base: g, texts, L, s }: Frame, bump: number): void {
-  const level = levelFor(s.moves);
-  const from = LEVEL_MOVES[level - 1] ?? 0;
-  const to = LEVEL_MOVES[level];
-  const levelP = to === undefined ? 1 : (s.moves - from) / (to - from);
-  const y = L.gy + L.size + 16;
-  g.fillStyle(COLORS.velvet).fillRoundedRect(L.gx, y, L.size, 4, 2);
-  if (levelP > 0)
-    g.fillStyle(COLORS.gold, 0.8).fillRoundedRect(
-      L.gx,
-      y,
-      Math.max(4, L.size * levelP),
-      4,
-      2
+export function drawHud(
+  { texts, L, s, now, pulse, landT }: Frame,
+  nameMs: number
+): void {
+  const size = L.hudFont;
+  const run = s.over ? null : s.attack;
+  if (run) {
+    const waves = run.pattern.steps.length;
+    const p = easeOut(progress(now, nameMs, 320));
+    texts.text(
+      `${run.pattern.name}${waves > 1 ? `  ${run.step + 1}/${waves}` : ''}`,
+      L.gx - 14 * (1 - p),
+      L.hudY,
+      {
+        size,
+        font: 'display',
+        color: CSS.alarm,
+        oy: 0.5,
+        alpha: p * (0.75 + 0.25 * pulse),
+      }
     );
-  texts.text(`${s.score} dmg`, L.gx, L.hudY, {
-    size: L.hudFont,
+  }
+  const hit = s.lastHit;
+  const pending = hit && now < landT ? hit.damage : 0;
+  const bump = hit && now >= landT ? 1 - progress(now, landT, 400) : 0;
+  texts.text(`Score: ${s.score - pending}`, L.gx + L.size, L.hudY, {
+    size,
     font: 'display',
-    oy: 0.5,
-  });
-  texts.text(`Level ${level}`, L.gx + L.size, L.hudY, {
-    size: L.hudFont,
-    font: 'display',
-    color: bump > 1 ? CSS.gold : CSS.paper,
+    color: bump > 0 ? CSS.gold : CSS.paper,
     ox: 1,
     oy: 0.5,
-    scale: bump,
+    scale: 1 + 0.3 * easeOut(bump),
   });
 }

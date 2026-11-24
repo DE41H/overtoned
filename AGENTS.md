@@ -20,6 +20,7 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 - `/src/shared`: **Shared Code**. Code to share between the client and server
   - `engine/`: `engine.ts` (rules, countdowns, levels), `patterns.ts` (the 1,000 attacks), `links.ts`, `rng.ts`, `engine.test.ts`
   - `tracks.ts`: one row per day of song metadata (+ `tracks.test.ts`)
+  - `inputs.ts`: packs a run's inputs into one integer each for `/api/submit` (+ `inputs.test.ts`)
   - `api.ts`: request/response types for the endpoints
 - `/src/client` details: `scenes/` (Boot, Preloader, Menu, Demo, Battle, Results), `render/` (battle drawing, one file per part: `view.ts` runs the frame, `pen.ts` records draw calls, `frame.ts` layout + shared frame data; no rules), `ui.ts` (labels, buttons, screens), `theme.ts` (colours, fonts, easing), `clock.ts` (audio clock + calibration), `api.ts` (server calls), `demo-inputs.json` (the scripted ghost run: its own fixed chart, inputs, captions)
 - `/src/server` details: `routes/` (`api.ts`, `menu.ts`, `triggers.ts`), `core/post.ts` (creates the game post)
@@ -52,7 +53,6 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 - Time gameplay with the audio clock (`src/client/clock.ts`), never the engine's frame time/`elapsed`.
 - The server recomputes scores by replaying inputs; never accept a score from the client.
 - Attacks are generated in `src/shared/engine` because the server needs the same ones to replay submitted inputs.
-- "Has seen the demo" is stored per user in Redis, not localStorage, because the Reddit webview may clear storage.
 - Audio is `.mp3`: iOS Safari can't play Ogg.
 - Shakes and flashes are skipped when the OS asks for reduced motion.
 
@@ -60,11 +60,12 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 
 A daily battle on a 3×3 grid, set to the day's song. You control 3 fighters; the opponent sits on top: a living record. Hook: "Dodge the countdown. Every move speeds it up."
 
-- **Controls:** tap a fighter to select it; the empty squares next to it get gold corner brackets. Tap one to move there. The fighter stays selected so you can keep moving it; tap it again (or any other square) to drop it.
-- **Attacks** run one at a time. Each starts a 5 s countdown on its target squares (red hatching that thickens, a frame closing in, the seconds left), then lands. Every move takes 0.5 s off the running countdown (`MOVE_COST_MS`), and enough moves make it land immediately. Later waves of the same attack count down from the pattern's gap (2.5 s or 1.5 s). The pattern's name and wave number show under the opponent's HP bar; the next wave shows as a faint outline.
+- **Controls:** tap a fighter to select it; the empty squares next to it get gold corner brackets. Tap one to move there. The fighter stays selected so you can keep moving it; tap it again (or any other square) to drop it. On touch screens you can also swipe a fighter one square in any direction.
+- **Attacks** run one at a time. Each starts a 5 s countdown on its target squares (red hatching that thickens, a frame closing in, the seconds left), then lands. Every move takes 0.5 s off the running countdown (`MOVE_COST_MS`), and enough moves make it land immediately. Later waves of the same attack count down from the pattern's gap (2.5 s or 1.5 s). The pattern's name and wave number show bottom-left under the grid, the score bottom-right; the next wave shows as a faint outline.
 - **Levels:** 1,000 attack patterns, generated and sorted by difficulty (squares per wave, number of waves, wave speed) into 10 levels of 100. Families: one-wave strikes of 1–6 squares (Spark, Scatter, Line, Cross, Barrage…), Chase, Spin, Swap, Checker, Earthquake, Landslide, Ripple, Implode and Rain. Every wave hits at most 6 squares, so at least 3 are always safe.
 - Levels unlock by total moves (`LEVEL_MOVES`: 0, 8, 16, 26, 38, 52, 68, 86, 106, 130). Each attack picks one of the three highest unlocked levels, then a random pattern in it, from the day seed, so the same moves give everyone the same attacks.
-- **HP is per fighter (5 each).** Each hit greys that fighter's tile a little; fully grey means it fell, and the run is lost as soon as any one fighter falls.
+- **HP is per fighter (3 each).** Each hit greys that fighter's tile and changes its face (smile → worried → scared with a sweat drop → crossed out); the run is lost as soon as any one fighter falls.
+- **The record never runs out.** Score is the total link damage dealt; the run ends when a fighter falls or the song ends.
 - **Hearts:** on any beat there is a 0.5% chance a heart appears on a random square. A fighter that reaches it heals 1 (capped at full).
 
 ### Arrow links
@@ -88,7 +89,7 @@ A sketchbook page, OMORI-style: black pen lines on off-white paper, muted pastel
 
 ### First-run demo
 
-- Plays once on first open: a ghost run showing dodging, a link, the countdown speeding up, a wave attack and a heart. Then available from the menu as "How to play".
+- Everyone lands on the menu; the demo plays only when picked there ("Demo"): a ghost run showing dodging, a link, the countdown speeding up, a wave attack and a heart.
 - A **Skip** button is always visible. Keep it under ~20 seconds with one caption per idea.
 - It replays recorded inputs through the real engine (not a video), so it always matches the rules.
 

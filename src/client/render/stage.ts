@@ -1,5 +1,5 @@
 import { legalMoves } from '../../shared/engine/engine';
-import { COLORS, CSS, easeOut, progress } from '../theme';
+import { COLORS, easeOut, progress } from '../theme';
 import { center, type Frame } from './frame';
 import type { Pen } from './pen';
 
@@ -47,9 +47,11 @@ export function drawAttack({
   const run = s.over ? null : s.attack;
   const counts = new Array<number>(9).fill(0);
   const jolt = 1 - progress(now, s.moveMs, 260); // the countdown flinches when a move speeds it up
+  let tick = 0; // each new second pops the numbers
   if (run) {
     const left = Math.max(0, run.dueMs - now);
     const frac = Math.min(1, left / run.stepMs);
+    tick = ((left % 1000) / 1000) ** 6;
     for (const c of run.pattern.steps[run.step] ?? []) {
       const { x, y } = center(L, c);
       hatch(
@@ -96,16 +98,6 @@ export function drawAttack({
     }
   }
 
-  const waves = run?.pattern.steps.length ?? 0;
-  const incoming = run
-    ? `${run.pattern.name}${waves > 1 ? `  ${run.step + 1}/${waves}` : ''}`
-    : '';
-  tx.text(incoming, gx, L.hpY + 12, {
-    size: 17,
-    font: 'display',
-    color: CSS.alarm,
-    alpha: 0.7 + 0.3 * pulse,
-  });
   counts.forEach((n, i) => {
     if (n <= 0) return;
     const { x, y } = center(L, i);
@@ -115,7 +107,7 @@ export function drawAttack({
       ox: 0.5,
       oy: 0.5,
       stroke: 5,
-      scale: 1 + 0.4 * jolt,
+      scale: 1 + 0.4 * jolt + 0.3 * tick,
       alpha: 0.95,
     });
   });

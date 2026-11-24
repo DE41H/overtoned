@@ -3,10 +3,13 @@ import {
   BaseAlign,
   Canvas,
   Color,
+  Fade,
   Font,
   FontStyle,
   FontUnit,
   Label,
+  MoveToWithOptions,
+  ParallelActions,
   Scene,
   TextAlign,
   vec,
@@ -14,7 +17,7 @@ import {
   type Subscription,
 } from 'excalibur';
 import { sketchRect } from './render/sketch';
-import { COLORS, CSS, FONTS, rgba } from './theme';
+import { COLORS, CSS, easeOut, FONTS, REDUCED_MOTION, rgba } from './theme';
 
 /** Points the camera at the middle of the screen, so world coordinates equal screen pixels. Returns the screen size. */
 export function fit(scene: Scene) {
@@ -54,7 +57,8 @@ export function label(
   size = 28,
   font: 'display' | 'ui' = 'display',
   color: string = CSS.paper,
-  maxWidth?: number
+  maxWidth?: number,
+  align: TextAlign = TextAlign.Center
 ): Label {
   // Wrap whole words ourselves: Excalibur's maxWidth breaks lines mid-word.
   if (measurer && maxWidth !== undefined) {
@@ -71,7 +75,7 @@ export function label(
       unit: FontUnit.Px,
       style: FontStyle.Normal,
       bold: font === 'ui', // the hand font has one weight; faux bold smears it
-      textAlign: TextAlign.Center,
+      textAlign: align,
       baseAlign: BaseAlign.Middle,
       lineHeight: size * 1.1,
       quality: 3,
@@ -144,6 +148,7 @@ export abstract class Screen<T = undefined> extends Scene<T> {
 
   override onActivate(_ctx: SceneActivationContext<T>): void {
     this.rebuild();
+    this.enter();
     this.resize = this.engine.screen.events.on('resize', () => this.rebuild());
   }
 
@@ -152,7 +157,29 @@ export abstract class Screen<T = undefined> extends Scene<T> {
     this.resize = null;
   }
 
-  private rebuild() {
+  /** Everything drifts up and fades in, top to bottom, a beat apart. */
+  protected enter() {
+    if (REDUCED_MOTION) return;
+    // Busy screens (the leaderboard) squeeze the stagger so the whole sweep stays under 600ms.
+    const step = Math.min(45, 600 / this.actors.length);
+    [...this.actors]
+      .sort((a, b) => a.pos.y - b.pos.y)
+      .forEach((a, i) => {
+        const pos = a.pos.clone();
+        a.graphics.opacity = 0;
+        a.pos = pos.add(vec(0, 14));
+        a.actions
+          .delay(i * step)
+          .runAction(
+            new ParallelActions([
+              new Fade(a, 1, 260),
+              new MoveToWithOptions(a, { pos, duration: 340, easing: easeOut }),
+            ])
+          );
+      });
+  }
+
+  protected rebuild() {
     this.clear(false);
     const { width, height } = fit(this);
     this.build(width, height);

@@ -17,7 +17,7 @@ export class Results extends Screen<ResultsData> {
     const { result, headline } = this.run;
     // One centred stack: headline, the score, the leaderboard line, then the buttons.
     const scoreSize = H < 640 ? 80 : 96;
-    const total = 72 + 24 + scoreSize + 28 + 28 + 44 + 40 + 122;
+    const total = 72 + 24 + scoreSize + 20 + 44 + 40 + 190;
     let y = Math.max(16, (H - total) / 2);
     label(this, W / 2, y + 36, headline, 30, 'display', CSS.paper, W - 48);
     y += 72 + 24;
@@ -31,11 +31,9 @@ export class Results extends Screen<ResultsData> {
       CSS.gold
     );
     this.countMs = 0;
-    y += scoreSize + 8;
-    label(this, W / 2, y + 10, 'damage dealt', 16, 'ui', CSS.muted);
-    y += 20 + 28;
+    y += scoreSize + 20;
     const saved = result
-      ? `Best today: ${result.best}    Rank #${result.rank}`
+      ? `Your best: ${result.best}    Rank #${result.rank}`
       : 'Score not saved. Log in to Reddit to join the leaderboard.';
     label(
       this,
@@ -52,13 +50,21 @@ export class Results extends Screen<ResultsData> {
       this,
       W / 2,
       y + 27,
-      'Play again',
+      'Again?',
       () => void this.engine.goToScene('Battle')
     );
     button(
       this,
       W / 2,
       y + 27 + 68,
+      'Leaderboard',
+      () => void this.engine.goToScene('Leaderboard'),
+      false
+    );
+    button(
+      this,
+      W / 2,
+      y + 27 + 136,
       'Menu',
       () => void this.engine.goToScene('Menu'),
       false

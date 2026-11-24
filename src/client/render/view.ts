@@ -1,6 +1,6 @@
 import { Actor, Canvas, vec, type Scene } from 'excalibur';
 import type { Chart, State } from '../../shared/engine/engine';
-import { beatAt, levelFor } from '../../shared/engine/engine';
+import { beatAt, type Pattern } from '../../shared/engine/engine';
 import type { Cell } from '../../shared/engine/links';
 import { REDUCED_MOTION } from '../theme';
 import { drawFighters } from './fighters';
@@ -25,8 +25,8 @@ export class GridView {
   private shown: { x: number; y: number }[] = [];
   private lastNow = 0;
   private shaken = { hit: -Infinity, quake: -Infinity };
-  private shownLevel = 1;
-  private levelUpMs = -Infinity;
+  private shownPattern: Pattern | null = null;
+  private nameMs = -Infinity;
 
   constructor(
     private scene: Scene,
@@ -94,7 +94,7 @@ export class GridView {
     const dt = Math.min(100, Math.max(0, now - this.lastNow));
     drawFighters(F, selected, this.shown, 1 - Math.exp(-dt / 45));
     drawHitFx(F);
-    drawHud(F, this.levelBump(s, now));
+    drawHud(F, this.nameSince(s, now));
 
     // A small camera jolt when a link lands.
     if (s.lastHit && now >= F.landT) this.shake('hit', hitT, 0.006, 180);
@@ -108,12 +108,11 @@ export class GridView {
     this.scene.camera.shake(w * frac, w * frac, ms);
   };
 
-  /** Scale for the level label: swells for 700 ms after a level-up. */
-  private levelBump(s: State, now: number): number {
-    const level = levelFor(s.moves);
-    if (level > this.shownLevel) this.levelUpMs = now;
-    this.shownLevel = level;
-    const sinceUp = now - this.levelUpMs;
-    return level > 1 && sinceUp < 700 ? 1 + 0.35 * (1 - sinceUp / 700) : 1;
+  /** When the running attack's name first showed, so the HUD can slide it in. */
+  private nameSince(s: State, now: number): number {
+    const p = s.attack?.pattern ?? null;
+    if (p !== this.shownPattern) this.nameMs = now;
+    this.shownPattern = p;
+    return this.nameMs;
   }
 }

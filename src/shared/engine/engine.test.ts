@@ -12,10 +12,12 @@ import {
   makeChart,
   MOVE_COST_MS,
   simulate,
+  START_POSITIONS,
   type Chart,
   type Pattern,
 } from './engine.ts';
 import { linkCounts, target } from './links.ts';
+import { rng } from './rng.ts';
 import { LEVEL_COUNT, LEVELS } from './patterns.ts';
 
 const quiet: Chart = {
@@ -25,6 +27,7 @@ const quiet: Chart = {
   hearts: [],
   attacks: [],
 };
+const long: Chart = { ...quiet, durationMs: 300_000 };
 const strike = (...cells: number[]): Pattern => ({
   level: 1,
   name: 'Test',
@@ -124,6 +127,25 @@ test('a full link deals damage and untilMs stops the replay early', () => {
   assert.equal(s.score, LINK_DAMAGE);
   assert.equal(simulate(quiet, 1, inputs, 150).moves, 1);
   assert.equal(simulate(quiet, 1, inputs, 150).over, false);
+});
+
+test('the record never runs out: score adds up every hit until the song ends', () => {
+  // Wander randomly for the whole song; every hit adds its damage and nothing ends the run early.
+  const next = rng(7);
+  const inputs = [];
+  const pos = [...START_POSITIONS];
+  for (let t = 10; t < long.durationMs; t += 50) {
+    const char = Math.floor(next() * 3);
+    const options = legalMoves(pos, char);
+    const to = options[Math.floor(next() * options.length)];
+    if (to === undefined) continue;
+    inputs.push({ timeMs: t, char, to });
+    pos[char] = to; // no attacks here, so only our own moves change positions
+  }
+  const s = simulate(long, 1, inputs, long.durationMs - 1);
+  assert.equal(s.over, false);
+  assert.ok(s.score > 50, `got ${s.score}`); // past the old 50 HP cap
+  assert.equal(s.score % LINK_DAMAGE, 0);
 });
 
 test('a single linked arrow deals no damage', () => {
