@@ -2,7 +2,7 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 
 ## Tech Stack
 
-- **Frontend**: Excalibur (2D canvas renderer), Vite
+- **Frontend**: plain 2D canvas (no game framework; `src/client/app.ts` runs the loop, input and scenes), Web Audio, Vite
 - **Backend**: Node.js serverless environment (Devvit), Hono
 - **Communication**: plain `fetch` with shared types in `src/shared/api.ts`
 
@@ -15,7 +15,7 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 - `/src/client`: **Frontend Code**. This is executed inside of an iFrame on reddit.com
   - To add an entrypoint, create a HTML file and add to the mapping inside of `devvit.json`
   - Entrypoints:
-    - `game.html`: The Excalibur entry point (Expanded View).
+    - `game.html`: The game entry point (Expanded View).
     - `splash.html`: The tiny feed entry point (no game engine) (Inline View). This will be shown in the reddit.com feed. Please keep it fast and keep heavy dependencies inside of `game.html`
 - `/src/shared`: **Shared Code**. Code to share between the client and server
   - `data/`: hand-edited content, one row per line: `attacks.ts` (the 776 attacks), `formations.ts` (the 120 ways 3 fighters can stand touching; arrows are derived from them), `tracks.ts` (one song per day)
@@ -23,9 +23,9 @@ You are writing a Devvit web application that will be executed on Reddit.com.
   - `tracks.ts`: `Track` type and `trackForDay`
   - `inputs.ts`: packs a run's inputs into one integer each for `/api/submit`
   - `api.ts`: request/response types for the endpoints
-- `/src/client` details: `scenes/` (Boot, Menu, Demo, Battle, Results, Leaderboard), `render/` (battle drawing, one file per part: `view.ts` runs the frame, `pen.ts` records draw calls into a reused command buffer, `frame.ts` layout + shared frame data; no rules), `ui.ts` (labels, buttons, screens), `theme.ts` (colours, fonts, easing), `clock.ts` (audio clock, calibration, background song loading started as the game opens), `api.ts` (server calls), `demo-inputs.json` (the scripted ghost run: its own fixed chart, inputs, captions)
+- `/src/client` details: `app.ts` (canvas, frame loop, pointer input, scene switching, shake), `scenes/` (Boot, Menu, Demo, Battle, Results, Leaderboard), `render/` (battle drawing, one file per part: `view.ts` runs the frame, `pen.ts` records draw calls into a reused command buffer, `frame.ts` layout + shared frame data; no rules), `ui.ts` (labels, buttons, screens), `theme.ts` (colours, fonts, easing), `clock.ts` (the one AudioContext: audio clock, calibration, song loading and playback), `smooth.ts` (eases the coarse audio clock onto `performance.now()` so frames advance evenly), `api.ts` (server calls), `demo-inputs.json` (the scripted ghost run: its own fixed chart, inputs, captions)
 - `/src/server` details: `routes/` (`api.ts`, `menu.ts`, `triggers.ts`), `core/post.ts` (creates the game post)
-- `/tests`: unit tests (node:test), mirroring `src/`: `shared/` (engine, formations, attacks, rng, inputs, tracks, the demo script), `server/` (routes against in-memory redis/reddit stand-ins), `client/` (pure helpers). Type-checked by `tests/tsconfig.json` and linted.
+- `/tests`: unit tests (node:test), mirroring `src/`: `shared/` (engine, formations, attacks, rng, inputs, tracks, the demo script), `server/` (routes against in-memory redis/reddit stand-ins), `client/` (pure helpers and render smoke tests; `browser.ts` stubs the browser globals they need). Type-checked by `tests/tsconfig.json` and linted.
 - `/public`: copied as-is into the client build. `public/audio/<id>.mp3` holds one file per daily song; `public/fonts/` holds the bundled font.
 - Root config (`package.json`, `devvit.json`, `tsconfig*.json`, `vite.config.ts`, `eslint.config.js`) stays in the root so the tools find it without flags.
 
@@ -50,8 +50,8 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 
 ## Project rules
 
-- All game rules live in `src/shared/engine`. It must not import Excalibur, Devvit or browser APIs.
-- Excalibur scenes only render engine state; they never decide hits, links or score.
+- All game rules live in `src/shared/engine`. It must not import Devvit or browser APIs.
+- Client scenes only render engine state; they never decide hits, links or score.
 - The engine is pure: `step(chart, state, inputs, end)` returns the state after the next event and never mutates the one it was given; `advance()` loops it, `simulate()` is `advance()` from `start()`. The client keeps one `Run` (a thin holder of the latest state and the moves) per battle and advances it each frame (never replay from zero); the server uses `simulate()`, and the tests check the two agree.
 - Time gameplay with the audio clock (`src/client/clock.ts`), never the engine's frame time/`elapsed`.
 - The server recomputes scores by replaying inputs; never accept a score from the client.
@@ -111,10 +111,11 @@ A sketchbook page, OMORI-style: black pen lines on off-white paper, muted pastel
   - [ ] App on Devvit, kept private (don't publish)
   - [ ] App listing link: `developers.reddit.com/apps/{app-name}`
   - [ ] Public test subreddit + self-explanatory demo post running the game
-  - [ ] `README.md` in app root: what it is + how to play
+  - [x] `README.md` in app root: what it is + how to play
   - [ ] Text description on Devpost
   - [ ] Optional: <1 min demo video, public repo, feedback survey
-- **Open questions:** final name (leading pick _Tic Tac Tempo_; check subreddit, Devvit slug, stores), how the 3 fighters differ (if at all), scoring formula (damage, accuracy, speed tier, survival time?).
+- **Name:** Overtoned (Devvit slug `play-overtoned`, dev subreddit `r/play_overtoned_dev`).
+- **Open questions:** how the 3 fighters differ (if at all), scoring formula (damage, accuracy, speed tier, survival time?).
 - **Stretch:** shareable Wordle-style result comment; streak flair, snoovatar integration, Devvit journey events.
 
 ## Code Style
