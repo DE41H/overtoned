@@ -5,11 +5,11 @@ import {
   target,
   type Cell,
   type Dir,
-} from './links.ts';
-import { LEVELS, type Pattern } from './patterns.ts';
+} from './formations.ts';
+import { ATTACKS, type Attack } from './attacks.ts';
 import { rng } from './rng.ts';
 
-export type { Pattern } from './patterns.ts';
+export type { Attack } from './attacks.ts';
 export type HeartSpawn = { timeMs: number; cell: Cell };
 /**
  * A run: the song's beat grid and length, plus heart spawns. Attacks are picked during the run
@@ -20,7 +20,7 @@ export type Chart = {
   offsetMs: number;
   durationMs: number;
   hearts: HeartSpawn[];
-  attacks?: Pattern[];
+  attacks?: Attack[];
 };
 /** The day's song as uploaded: tempo, first-beat offset and length. */
 export type Song = { bpm: number; offsetMs: number; durationMs: number };
@@ -34,7 +34,7 @@ export type Hit = {
 };
 /** The attack currently counting down: wave `step` of `pattern` lands at `dueMs`. */
 export type Running = {
-  pattern: Pattern;
+  pattern: Attack;
   step: number;
   /** Full length of this wave's countdown, before any moves sped it up. */
   stepMs: number;
@@ -77,20 +77,25 @@ export const MOVE_COST_MS = 500;
 /** Total moves needed before each level's attacks can appear (level 1 from the start). */
 export const LEVEL_MOVES = [0, 10, 22, 36, 52, 70, 92, 118, 148, 184];
 
-/** Highest attack level unlocked after `moves` moves (1–10). */
+/** Highest attack level unlocked after `moves` moves (1–LEVEL_MOVES.length). */
 export function levelFor(moves: number): number {
   return LEVEL_MOVES.filter((m) => moves >= m).length;
 }
+// Each LEVEL_MOVES entry unlocks one level of data/attacks.ts, so a missing or extra level is a data bug.
+if (ATTACKS.length !== LEVEL_MOVES.length || ATTACKS.some((l) => !l.length))
+  throw new Error(
+    `data/attacks.ts needs levels 1–${LEVEL_MOVES.length}, each with at least one attack`
+  );
 
 /** Beat number (fractional) at time `ms`; beat 0 is the song's first beat. Visual pulse only. */
 export function beatAt(chart: Chart, ms: number): number {
   return ((ms - chart.offsetMs) * chart.bpm) / 60_000;
 }
 
-/** Builds the day's heart spawns from the song's beat grid and the day seed. */
-export function makeChart(song: Song, seed: number): Chart {
+/** Builds the day's heart spawns from the song's beat grid and the run's seed (the day, in play). */
+export function makeChart(song: Song, seed: string): Chart {
   const beatMs = 60_000 / song.bpm;
-  const nextHeart = rng(seed + 2); // seed + 1 picks attacks, seed rolls arrows
+  const nextHeart = rng(seed, 'hearts');
   const hearts: HeartSpawn[] = [];
   for (let t = song.offsetMs; t < song.durationMs; t += beatMs) {
     if (nextHeart() < HEART_CHANCE_PER_BEAT)
@@ -124,9 +129,9 @@ function rollArrows(next: () => number, positions: readonly Cell[]): Dir[][] {
 }
 
 /** One of the four highest unlocked levels (easier ones keep turning up), then any pattern in it. */
-function pickAttack(next: () => number, moves: number): Pattern | undefined {
+function pickAttack(next: () => number, moves: number): Attack | undefined {
   const level = Math.max(1, levelFor(moves) - Math.floor(next() * 4));
-  const pool = LEVELS[level - 1] ?? [];
+  const pool = ATTACKS[level - 1] ?? [];
   return pool[Math.floor(next() * pool.length)];
 }
 
@@ -147,11 +152,12 @@ export class Run {
 
   private readonly chart: Chart;
 
-  constructor(chart: Chart, seed: number, inputs: readonly Input[] = []) {
+  /** `seed` is the day ("YYYY-MM-DD") in play; any string works for the demo and tests. */
+  constructor(chart: Chart, seed: string, inputs: readonly Input[] = []) {
     this.chart = chart;
     this.queue = [...inputs];
-    this.nextArrows = rng(seed);
-    this.nextAttack = rng(seed + 1);
+    this.nextArrows = rng(seed, 'arrows');
+    this.nextAttack = rng(seed, 'attacks');
     this.state = {
       timeMs: 0,
       positions: [...START_POSITIONS],
@@ -180,7 +186,9 @@ export class Run {
   }
 
   push(input: Input): void {
-    this.queue.push(input);
+    // A move from before `state.timeMs` would rewind events already shown; drop it so the server
+    // (which only sees `inputs`) can't replay a different run from the one the player watched.
+    if (input.timeMs >= this.state.timeMs) this.queue.push(input);
   }
 
   private startAttack(t: number): void {
@@ -251,7 +259,7 @@ export class Run {
  */
 export function simulate(
   chart: Chart,
-  seed: number,
+  seed: string,
   inputs: readonly Input[],
   untilMs = Infinity
 ): State {

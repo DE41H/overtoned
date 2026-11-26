@@ -18,14 +18,22 @@ import {
   type Attack,
 } from '../../src/shared/engine/engine.ts';
 import {
-  arrowsFor,
   FORMATIONS,
   fullyLinked,
-  linkCounts,
+  linkedArrows,
+  type Dir,
   target,
 } from '../../src/shared/engine/formations.ts';
 import { rng } from '../../src/shared/engine/rng.ts';
 import { ATTACKS } from '../../src/shared/engine/attacks.ts';
+
+// The two views tests need, built on linkedArrows.
+const arrowsFor = (cells: readonly number[]) =>
+  cells.map((p) => linkedArrows(cells, p));
+const linkCounts = (
+  cells: readonly number[],
+  arrows: readonly (readonly Dir[])[]
+) => cells.map((p, i) => linkedArrows(cells, p, arrows[i] ?? []).length);
 
 const quiet: Chart = {
   bpm: 120,
@@ -43,12 +51,12 @@ const strike = (...cells: number[]): Attack => ({
 });
 
 test('target stays on the grid', () => {
-  assert.equal(target(4, 'up'), 1);
-  assert.equal(target(0, 'up'), null);
-  assert.equal(target(2, 'right'), null);
-  assert.equal(target(3, 'left'), null);
-  assert.equal(target(4, 'up-left'), 0);
-  assert.equal(target(2, 'down-right'), null);
+  assert.equal(target(4, 1), 1);
+  assert.equal(target(0, 1), null);
+  assert.equal(target(2, 5), null);
+  assert.equal(target(3, 3), null);
+  assert.equal(target(4, 0), 0);
+  assert.equal(target(2, 8), null);
 });
 
 // Seed whose first arrows are the row formation 3-4-5: two moves from the start line it up.
@@ -56,7 +64,8 @@ const ROW = arrowsFor([3, 4, 5]);
 const rowSeed = (() => {
   for (let seed = 1; ; seed++)
     if (
-      JSON.stringify(new Run(quiet, seed).state.arrows) === JSON.stringify(ROW)
+      JSON.stringify(new Run(quiet, String(seed)).state.arrows) ===
+      JSON.stringify(ROW)
     )
       return seed;
 })();
@@ -76,31 +85,36 @@ test('formations: every 3-fighter shape that can fully link, and nothing else', 
             new Set([a, b, c]).size === 3 && fullyLinked([a, b, c], f);
     assert.ok(placeable, JSON.stringify(f));
   }
-  assert.ok(FORMATIONS.some((f) => f.flat().some((d) => d.includes('-'))));
+  assert.ok(
+    FORMATIONS.some((f) => f.flat().some((d) => [0, 2, 6, 8].includes(d)))
+  );
 });
 
 test('link counts: double, single, none', () => {
   // 3 4 5 in a row; the middle character points left and right.
   const positions = [3, 4, 5];
   const arrows = [
-    ['up', 'down'],
-    ['left', 'right'],
-    ['left', 'up'],
+    [1, 7],
+    [3, 5],
+    [3, 1],
   ] as const;
   assert.deepEqual(linkCounts(positions, arrows), [0, 2, 1]);
 });
 
 test('same seed and inputs give the same state', () => {
-  const chart = makeChart({ bpm: 120, offsetMs: 0, durationMs: 60_000 }, 9);
+  const chart = makeChart({ bpm: 120, offsetMs: 0, durationMs: 60_000 }, '9');
   const inputs = [
     { timeMs: 500, char: 1, to: 3 },
     { timeMs: 900, char: 1, to: 0 },
   ];
-  assert.deepEqual(simulate(chart, 42, inputs), simulate(chart, 42, inputs));
+  assert.deepEqual(
+    simulate(chart, '42', inputs),
+    simulate(chart, '42', inputs)
+  );
 });
 
 test('illegal and out-of-order moves are ignored', () => {
-  const s = simulate(quiet, 1, [
+  const s = simulate(quiet, '1', [
     { timeMs: 100, char: 0, to: 2 }, // not adjacent
     { timeMs: 200, char: 0, to: 4 }, // occupied
     { timeMs: 300, char: 7, to: 3 }, // no such character
@@ -113,11 +127,11 @@ test('illegal and out-of-order moves are ignored', () => {
 
 test('an attack lands when its 5 s countdown runs out', () => {
   const chart: Chart = { ...quiet, attacks: [strike(6), strike(6)] };
-  const before = simulate(chart, 1, [], ATTACK_COUNTDOWN_MS - 1);
+  const before = simulate(chart, '1', [], ATTACK_COUNTDOWN_MS - 1);
   assert.equal(before.attack?.dueMs, ATTACK_COUNTDOWN_MS);
   assert.deepEqual(before.hp, [CHAR_HP, CHAR_HP, CHAR_HP]);
   // Hit at 5 s; then the next attack starts counting and is dodged.
-  const s = simulate(chart, 1, [{ timeMs: 6000, char: 0, to: 3 }]);
+  const s = simulate(chart, '1', [{ timeMs: 6000, char: 0, to: 3 }]);
   assert.deepEqual(s.hp, [CHAR_HP - 1, CHAR_HP, CHAR_HP]);
   assert.equal(s.lastLanding?.timeMs, 2 * ATTACK_COUNTDOWN_MS - MOVE_COST_MS);
 });
@@ -128,7 +142,7 @@ test('every move takes time off the running countdown', () => {
     { timeMs: 100, char: 1, to: 1 },
     { timeMs: 200, char: 1, to: 4 },
   ];
-  const s = simulate(chart, 1, moves, 300);
+  const s = simulate(chart, '1', moves, 300);
   assert.equal(s.attack?.dueMs, ATTACK_COUNTDOWN_MS - 2 * MOVE_COST_MS);
   // Enough moves pull the countdown into the past: the attack lands on that move.
   const many = Array.from({ length: 12 }, (_, k) => ({
@@ -136,7 +150,7 @@ test('every move takes time off the running countdown', () => {
     char: 1,
     to: k % 2 ? 4 : 1,
   }));
-  const fast = simulate(chart, 1, many);
+  const fast = simulate(chart, '1', many);
   assert.equal(fast.lastLanding?.timeMs, 1000 + 7 * 10); // 8th move: 1000 + 8×500 ≥ 5000
 });
 
@@ -148,7 +162,7 @@ test('later waves count down from the pattern gap', () => {
     steps: [[0], [8], [0]],
   };
   const chart: Chart = { ...quiet, attacks: [wave] };
-  const s = simulate(chart, 1, []);
+  const s = simulate(chart, '1', []);
   assert.deepEqual(s.hp, [CHAR_HP, CHAR_HP, CHAR_HP - 1]); // only the 8 wave hit (character 2)
   assert.equal(s.lastLanding?.timeMs, ATTACK_COUNTDOWN_MS + 2 * 1500);
   assert.equal(s.attack, null); // script finished
@@ -160,15 +174,15 @@ test('a full link deals damage and untilMs stops the replay early', () => {
     { timeMs: 100, char: 0, to: 3 },
     { timeMs: 200, char: 2, to: 5 },
   ];
-  const s = simulate(quiet, rowSeed, inputs);
+  const s = simulate(quiet, String(rowSeed), inputs);
   assert.equal(s.score, LINK_DAMAGE);
-  assert.equal(simulate(quiet, rowSeed, inputs, 150).moves, 1);
-  assert.equal(simulate(quiet, rowSeed, inputs, 150).over, false);
+  assert.equal(simulate(quiet, String(rowSeed), inputs, 150).moves, 1);
+  assert.equal(simulate(quiet, String(rowSeed), inputs, 150).over, false);
 });
 
 test('the record never runs out: score adds up every hit until the song ends', () => {
   // Wander randomly for the whole song; every hit adds its damage and nothing ends the run early.
-  const next = rng(7);
+  const next = rng('wander', 'arrows');
   const inputs = [];
   const pos = [...START_POSITIONS];
   for (let t = 10; t < long.durationMs; t += 50) {
@@ -179,7 +193,7 @@ test('the record never runs out: score adds up every hit until the song ends', (
     inputs.push({ timeMs: t, char, to });
     pos[char] = to; // no attacks here, so only our own moves change positions
   }
-  const s = simulate(long, 1, inputs, long.durationMs - 1);
+  const s = simulate(long, '1', inputs, long.durationMs - 1);
   assert.equal(s.over, false);
   assert.ok(s.score > 50, `got ${s.score}`); // past the old 50 HP cap
   assert.equal(s.score % LINK_DAMAGE, 0);
@@ -187,10 +201,10 @@ test('the record never runs out: score adds up every hit until the song ends', (
 
 test('a live Run advanced frame by frame matches the server replay from scratch', () => {
   // Fractional heart times (bpm 133) and frame times, moves at rounded taps, like Battle.
-  const chart = makeChart({ bpm: 133, offsetMs: 37, durationMs: 90_000 }, 11);
+  const chart = makeChart({ bpm: 133, offsetMs: 37, durationMs: 90_000 }, '11');
   for (const seed of [1, 2, 3]) {
-    const live = new Run(chart, seed);
-    const next = rng(seed + 100);
+    const live = new Run(chart, String(seed));
+    const next = rng(`taps-${seed}`, 'arrows');
     for (let t = 0; t < chart.durationMs && !live.state.over; t += 16.67) {
       const s = live.advance(Math.floor(t));
       if (next() > 0.12) continue;
@@ -202,7 +216,7 @@ test('a live Run advanced frame by frame matches the server replay from scratch'
       if (to !== undefined) live.push({ timeMs, char, to });
     }
     const a = live.advance();
-    const b = simulate(chart, seed, live.inputs);
+    const b = simulate(chart, String(seed), live.inputs);
     assert.ok(a.moves > 20, `seed ${seed}: only ${a.moves} moves`);
     assert.deepEqual(
       [a.score, a.moves, a.hp, a.positions, a.timeMs, a.dead],
@@ -213,7 +227,7 @@ test('a live Run advanced frame by frame matches the server replay from scratch'
 
 test('a partial link deals no damage', () => {
   // Characters 0 and 1 link, but character 2's arrow still points at an empty cell.
-  const s = simulate(quiet, rowSeed, [{ timeMs: 100, char: 0, to: 3 }]);
+  const s = simulate(quiet, String(rowSeed), [{ timeMs: 100, char: 0, to: 3 }]);
   assert.deepEqual(linkCounts(s.positions, s.arrows), [1, 1, 0]);
   assert.equal(s.score, 0);
   assert.equal(s.lastHit, null);
@@ -227,7 +241,7 @@ test('legalMoves lists empty neighbours only', () => {
 
 test('the run is lost when any one character runs out of HP', () => {
   const attacks = Array.from({ length: CHAR_HP }, () => strike(4));
-  const s = simulate({ ...quiet, attacks }, 1, []);
+  const s = simulate({ ...quiet, attacks }, '1', []);
   assert.equal(s.over, true);
   assert.equal(s.dead, 1);
   assert.equal(s.timeMs, ATTACK_COUNTDOWN_MS * CHAR_HP);
@@ -243,8 +257,8 @@ test('hearts heal the character that reaches them, capped at full HP', () => {
       { timeMs: 7000, cell: 8 }, // spawns under a full-HP character: taken, no overheal
     ],
   };
-  assert.equal(simulate(chart, 1, [], 5999).heart, 3);
-  const s = simulate(chart, 1, [{ timeMs: 6000, char: 0, to: 3 }]);
+  assert.equal(simulate(chart, '1', [], 5999).heart, 3);
+  const s = simulate(chart, '1', [{ timeMs: 6000, char: 0, to: 3 }]);
   assert.deepEqual(s.hp, [CHAR_HP, CHAR_HP, CHAR_HP]);
   assert.equal(s.heart, null);
   assert.equal(s.healMs[0], 6000);
@@ -256,7 +270,7 @@ test('a successful attack records its beams and rerolls every arrow', () => {
     { timeMs: 100, char: 0, to: 3 },
     { timeMs: 200, char: 2, to: 5 },
   ];
-  const s = simulate(quiet, rowSeed, inputs);
+  const s = simulate(quiet, String(rowSeed), inputs);
   assert.ok(s.lastHit);
   assert.equal(s.lastHit.damage, LINK_DAMAGE);
   // One beam per linked pair.
@@ -281,7 +295,7 @@ test('hearts spawn on about 0.5% of beats', () => {
   const song = { bpm: 120, offsetMs: 0, durationMs: 180_000 }; // 360 beats
   let total = 0;
   for (let seed = 1; seed <= 200; seed++) {
-    const { hearts, durationMs } = makeChart(song, seed);
+    const { hearts, durationMs } = makeChart(song, String(seed));
     assert.ok(
       hearts.every((h) => h.cell >= 0 && h.cell <= 8 && h.timeMs < durationMs)
     );
@@ -319,7 +333,7 @@ test('levels unlock with moves, and attacks never come from a locked level', () 
   assert.equal(levelFor(0), 1);
   assert.equal(levelFor(LEVEL_MOVES[1] ?? 0), 2);
   assert.equal(levelFor(1e9), LEVEL_MOVES.length);
-  const chart = makeChart({ bpm: 120, offsetMs: 0, durationMs: 120_000 }, 3);
+  const chart = makeChart({ bpm: 120, offsetMs: 0, durationMs: 120_000 }, '3');
   // Shuffle character 1 up and down every 300 ms, checking each running attack's level.
   const inputs = Array.from({ length: 300 }, (_, k) => ({
     timeMs: 300 * (k + 1),
@@ -328,7 +342,7 @@ test('levels unlock with moves, and attacks never come from a locked level', () 
   }));
   let seenTop = 1;
   for (let t = 0; t < 120_000; t += 250) {
-    const s = simulate(chart, 3, inputs, t);
+    const s = simulate(chart, '3', inputs, t);
     if (s.over) break;
     if (s.attack && s.attack.step === 0 && s.attack.dueMs - t > 4000) {
       assert.ok(s.attack.pattern.level <= levelFor(s.moves));
@@ -364,9 +378,9 @@ test('attacks come from one of the four highest unlocked levels', () => {
   for (let seed = 1; seed <= 8; seed++) {
     const chart = makeChart(
       { bpm: 120, offsetMs: 0, durationMs: 120_000 },
-      seed
+      String(seed)
     );
-    const live = new Run(chart, seed);
+    const live = new Run(chart, String(seed));
     let prev = live.state.attack;
     for (let t = 1; t <= chart.durationMs && !live.state.over; t++) {
       const s = live.advance(t);
@@ -399,14 +413,14 @@ test('attacks come from one of the four highest unlocked levels', () => {
 
 test('the starting arrows are never already linked', () => {
   for (let seed = 1; seed <= 500; seed++) {
-    const { positions, arrows } = new Run(quiet, seed).state;
+    const { positions, arrows } = new Run(quiet, String(seed)).state;
     assert.equal(fullyLinked(positions, arrows), false, `seed ${seed}`);
   }
 });
 
 test('on the same millisecond an attack lands before a move dodges it', () => {
   const chart: Chart = { ...quiet, attacks: [strike(6)] };
-  const s = simulate(chart, 1, [
+  const s = simulate(chart, '1', [
     { timeMs: ATTACK_COUNTDOWN_MS, char: 0, to: 3 },
   ]);
   assert.deepEqual(s.hp, [CHAR_HP - 1, CHAR_HP, CHAR_HP]);
@@ -415,44 +429,44 @@ test('on the same millisecond an attack lands before a move dodges it', () => {
 
 test('on the same millisecond a heart spawns before a move picks it up', () => {
   const chart: Chart = { ...quiet, hearts: [{ timeMs: 1000, cell: 3 }] };
-  const s = simulate(chart, 1, [{ timeMs: 1000, char: 0, to: 3 }]);
+  const s = simulate(chart, '1', [{ timeMs: 1000, char: 0, to: 3 }]);
   assert.equal(s.heart, null);
   assert.equal(s.healMs[0], 1000);
 });
 
 test('advance never goes backwards in time', () => {
-  const live = new Run(quiet, 1);
+  const live = new Run(quiet, '1');
   assert.equal(live.advance(1000).timeMs, 1000);
   assert.equal(live.advance(500).timeMs, 1000);
 });
 
 test('a move pushed for a time already shown is dropped, so the replay matches', () => {
   const chart: Chart = { ...quiet, attacks: [strike(6)] };
-  const live = new Run(chart, 1);
+  const live = new Run(chart, '1');
   live.advance(6000); // the strike on 6 landed at 5 s
   live.push({ timeMs: 4000, char: 0, to: 3 }); // would have dodged it
   const a = live.advance(7000);
-  const b = simulate(chart, 1, live.inputs, 7000);
+  const b = simulate(chart, '1', live.inputs, 7000);
   assert.equal(live.inputs.length, 0);
   assert.deepEqual([a.hp, a.positions, a.moves], [b.hp, b.positions, b.moves]);
   assert.deepEqual(a.hp, [CHAR_HP - 1, CHAR_HP, CHAR_HP]);
 });
 
 test('the run ends with the song, and moves after it are ignored', () => {
-  const s = simulate(quiet, 1, [
+  const s = simulate(quiet, '1', [
     { timeMs: quiet.durationMs + 1, char: 0, to: 3 },
   ]);
   assert.equal(s.over, true);
   assert.equal(s.timeMs, quiet.durationMs);
   assert.equal(s.moves, 0);
-  assert.equal(simulate(quiet, 1, [], quiet.durationMs - 1).over, false);
+  assert.equal(simulate(quiet, '1', [], quiet.durationMs - 1).over, false);
 });
 
 test('makeChart is deterministic and puts hearts on beats, in time order', () => {
   const song = { bpm: 133, offsetMs: 250, durationMs: 600_000 };
-  const a = makeChart(song, 20261126);
-  assert.deepEqual(a, makeChart(song, 20261126));
-  assert.notDeepEqual(a.hearts, makeChart(song, 20261127).hearts);
+  const a = makeChart(song, '20261126');
+  assert.deepEqual(a, makeChart(song, '20261126'));
+  assert.notDeepEqual(a.hearts, makeChart(song, '20261127').hearts);
   assert.ok(a.hearts.length > 0);
   const beatMs = 60_000 / song.bpm;
   a.hearts.forEach((h, i) => {
@@ -470,9 +484,9 @@ test('makeChart is deterministic and puts hearts on beats, in time order', () =>
 });
 
 test('a run with no scripted attacks keeps picking new ones', () => {
-  const chart = makeChart({ bpm: 120, offsetMs: 0, durationMs: 60_000 }, 3);
+  const chart = makeChart({ bpm: 120, offsetMs: 0, durationMs: 60_000 }, '3');
   const names = new Set<string>();
-  const live = new Run(chart, 3);
+  const live = new Run(chart, '3');
   for (let t = 0; t < 30_000 && !live.state.over; t += 100) {
     const s = live.advance(t);
     assert.ok(s.attack, `no attack at ${t} ms`);

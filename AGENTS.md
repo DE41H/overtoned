@@ -100,7 +100,7 @@ A sketchbook page, OMORI-style: black pen lines on off-white paper, muted pastel
 ### Daily loop
 
 - One song per day, the same for everyone (see "Adding a daily song" in README.md). A day with no row replays the latest earlier one.
-- Attacks are picked during the run from the UTC day seed and the player's move count; hearts come from the song's BPM and the seed (`makeChart`). No hand-made chart.
+- Attacks are picked during the run from the UTC day seed and the player's move count; hearts come from the song's BPM and the seed (`makeChart`). Arrows, attacks and hearts each draw from their own stream, seeded by hashing the day with the stream's name (`seedFor` in `rng.ts`), so no stream repeats another day's. No hand-made chart.
 - Daily leaderboard (Redis sorted set, resets with each song) + streaks (Redis hashes). End-of-run card: score, rank, streak.
 
 ## Hackathon (Reddit Game of the Day)

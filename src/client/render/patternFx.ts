@@ -1,4 +1,4 @@
-import type { Cell } from '../../shared/engine/links';
+import type { Cell } from '../../shared/engine/formations';
 import { COLORS } from '../theme';
 import { center, FINAL_MS, type Frame, type Shake } from './frame';
 
@@ -19,24 +19,6 @@ const ring = ({ base: b, L }: Frame, k: number, alpha: number) => {
 };
 
 const WAVE_FX: Partial<Record<string, WaveFx>> = {
-  // A drop falls into each target cell just before it lands.
-  Rain: ({ base: b, L }, cells, left) => {
-    if (left > FINAL_MS) return;
-    const p = finalP(left);
-    for (const c of cells) {
-      const { x, y } = center(L, c);
-      const dy = y - L.cell * 0.5 + L.cell * 0.5 * p * p;
-      b.fillStyle(COLORS.alarm, 0.35 + 0.65 * p).fillTriangle(
-        x - L.cell * 0.07,
-        dy,
-        x + L.cell * 0.07,
-        dy,
-        x,
-        dy - L.cell * 0.2
-      );
-      b.fillCircle(x, dy, L.cell * 0.07);
-    }
-  },
   Ripple: (F, _, left) => {
     if (left <= FINAL_MS) ring(F, finalP(left), finalP(left));
   },

@@ -1,5 +1,5 @@
 import { CHAR_HP } from '../../shared/engine/engine';
-import { DELTA, target } from '../../shared/engine/links';
+import { delta, target } from '../../shared/engine/formations';
 import { COLORS, easeOut, mix, progress, REDUCED_MOTION } from '../theme';
 import { BOLT_MS, center, type Frame } from './frame';
 import type { Pen } from './pen';
@@ -68,7 +68,7 @@ export function drawFighters(
     // diagonal) and a notch pointing out.
     if (!dead) {
       for (const d of s.arrows[c] ?? []) {
-        const [dy, dx] = DELTA[d];
+        const [dy, dx] = delta(d);
         const diag = dx !== 0 && dy !== 0;
         const t = target(p, d);
         const live = t !== null && s.positions.includes(t);

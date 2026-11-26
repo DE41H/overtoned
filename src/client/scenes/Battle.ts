@@ -1,13 +1,16 @@
 import { Actor, Color, Scene, vec, type PointerEvent } from 'excalibur';
-import type { SubmitResponse } from '../../shared/api';
+import type {
+  StartResponse,
+  SubmitRequest,
+  SubmitResponse,
+} from '../../shared/api';
 import {
   legalMoves,
   makeChart,
   Run,
   type State,
 } from '../../shared/engine/engine';
-import { target, type Dir } from '../../shared/engine/links';
-import { daySeed } from '../../shared/engine/rng';
+import { target, type Dir } from '../../shared/engine/formations';
 import { encodeInputs } from '../../shared/inputs';
 import { trackForDay } from '../../shared/tracks';
 import { devScene, post, session } from '../api';
@@ -29,6 +32,8 @@ const SWIPE_PX = 24; // a drag at least this long from a fighter moves it that w
 export class Battle extends Scene {
   private view: GridView | null = null;
   private run: Run | null = null;
+  /** This run's /api/start ticket, requested on activate so it's ready by the end. */
+  private ticket: Promise<StartResponse | null> = Promise.resolve(null);
   private now: (() => number) | null = null;
   private selected: number | null = null;
   private endedAt: number | null = null;
@@ -37,7 +42,7 @@ export class Battle extends Scene {
   private press: { x: number; y: number; char: number } | null = null;
 
   private get seed() {
-    return daySeed(session.day);
+    return session.day;
   }
 
   override onInitialize() {
@@ -56,6 +61,7 @@ export class Battle extends Scene {
     const track = trackForDay(session.day);
     const chart = makeChart(track, this.seed);
     this.run = new Run(chart, this.seed);
+    this.ticket = post<StartResponse>('/api/start');
     this.now = null;
     this.selected = null;
     this.endedAt = null;
@@ -139,14 +145,9 @@ export class Battle extends Scene {
     const dx = e.screenPos.x - press.x;
     const dy = e.screenPos.y - press.y;
     if (Math.hypot(dx, dy) < SWIPE_PX) return;
+    // 5 right, 3 left, 7 down, 1 up (see Dir).
     const dir: Dir =
-      Math.abs(dx) > Math.abs(dy)
-        ? dx > 0
-          ? 'right'
-          : 'left'
-        : dy > 0
-          ? 'down'
-          : 'up';
+      Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 5 : 3) : dy > 0 ? 7 : 1;
     const timeMs = this.moveTime(this.run, this.now);
     const { positions } = this.run.advance(timeMs);
     const from = positions[press.char];
@@ -186,10 +187,14 @@ export class Battle extends Scene {
 
   private async finish(state: State) {
     music.sound?.stop();
-    const result = await post<SubmitResponse>('/api/submit', {
+    const ticket = await this.ticket;
+    const body: SubmitRequest | null = ticket && {
       day: session.day,
+      sessionId: ticket.sessionId,
       inputs: encodeInputs(this.run?.inputs ?? []),
-    });
+    };
+    // No ticket (offline or logged out): nothing the server would accept, so skip the call.
+    const result = body && (await post<SubmitResponse>('/api/submit', body));
     if (result) session.best = result.best;
     const headline =
       state.dead !== null

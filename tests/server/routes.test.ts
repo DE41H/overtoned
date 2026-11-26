@@ -9,7 +9,7 @@ import {
   type Input,
 } from '../../src/shared/engine/engine.ts';
 import { fullyLinked } from '../../src/shared/engine/formations.ts';
-import { dayKey, daySeed, rng } from '../../src/shared/engine/rng.ts';
+import { dayKey, rng } from '../../src/shared/engine/rng.ts';
 import { trackForDay } from '../../src/shared/tracks.ts';
 
 // In-memory stand-ins for Devvit's redis and reddit, just the calls the routes make.
@@ -80,7 +80,7 @@ const { triggers } = await import('../../src/server/routes/triggers.ts');
 
 const day = dayKey();
 const lb = `lb:${day}`;
-const chart = makeChart(trackForDay(day), daySeed(day));
+const chart = makeChart(trackForDay(day), day);
 
 beforeEach(() => {
   zsets.clear();
@@ -106,27 +106,33 @@ async function ticket(agoMs = 10 * 60_000): Promise<string> {
   return sessionId;
 }
 
-/** Inputs that score on today's song: take a move that completes the link, else wander. */
+/**
+ * Inputs that score on today's song: take a move that completes the link, else wander. The song
+ * and seed change daily, so try a few wanderers until one scores.
+ */
 const scoring: Input[] = (() => {
-  const live = new Run(chart, daySeed(day));
-  const next = rng(1);
-  for (let t = 100; t < 60_000 && !live.state.over; t += 100) {
-    const s = live.advance(t);
-    const options = [0, 1, 2].flatMap((char) =>
-      legalMoves(s.positions, char).map((to) => ({ char, to }))
-    );
-    const linking = options.find(({ char, to }) =>
-      fullyLinked(
-        s.positions.map((p, c) => (c === char ? to : p)),
-        s.arrows
-      )
-    );
-    const pick = linking ?? options[Math.floor(next() * options.length)];
-    if (pick) live.push({ timeMs: t, ...pick });
+  for (let k = 0; k < 50; k++) {
+    const live = new Run(chart, day);
+    const next = rng(`scoring-run-${k}`, 'arrows');
+    for (let t = 100; t < 60_000 && !live.state.over; t += 100) {
+      const s = live.advance(t);
+      const options = [0, 1, 2].flatMap((char) =>
+        legalMoves(s.positions, char).map((to) => ({ char, to }))
+      );
+      const linking = options.find(({ char, to }) =>
+        fullyLinked(
+          s.positions.map((p, c) => (c === char ? to : p)),
+          s.arrows
+        )
+      );
+      const pick = linking ?? options[Math.floor(next() * options.length)];
+      if (pick) live.push({ timeMs: t, ...pick });
+    }
+    if (live.advance().score > 0) return [...live.inputs];
   }
-  return [...live.inputs];
+  throw new Error('no wandering run scored today');
 })();
-const expected = simulate(chart, daySeed(day), scoring).score;
+const expected = simulate(chart, day, scoring).score;
 
 test('/init: today, the day’s track and the viewer’s best', async () => {
   user = undefined;

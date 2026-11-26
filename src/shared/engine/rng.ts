@@ -1,6 +1,12 @@
-// Seeded RNG (mulberry32): same seed → same sequence on client and server.
-export function rng(seed: number): () => number {
-  let a = seed >>> 0;
+export type Stream = 'arrows' | 'attacks' | 'hearts';
+
+export function rng(seed: string, stream: Stream): () => number {
+  let a = 0x811c9dc5;
+  for (const ch of `${seed}:${stream}`)
+    a = Math.imul(a ^ ch.charCodeAt(0), 0x01000193);
+  a = Math.imul(a ^ (a >>> 16), 0x85ebca6b);
+  a = Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
+  a = (a ^ (a >>> 16)) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
@@ -10,12 +16,6 @@ export function rng(seed: number): () => number {
   };
 }
 
-/** UTC day as "YYYY-MM-DD"; the daily key for leaderboards and tracks. */
 export function dayKey(date: Date = new Date()): string {
   return date.toISOString().slice(0, 10);
-}
-
-/** UTC day as a number seed, e.g. 20261120. */
-export function daySeed(day: string = dayKey()): number {
-  return Number(day.replaceAll('-', ''));
 }

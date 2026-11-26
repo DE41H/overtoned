@@ -1,5 +1,5 @@
 import type { State } from '../../shared/engine/engine';
-import type { Cell } from '../../shared/engine/links';
+import type { Cell } from '../../shared/engine/formations';
 import type { Pen } from './pen';
 
 export const FINAL_MS = 600; // pattern flourishes play in a wave's last moments

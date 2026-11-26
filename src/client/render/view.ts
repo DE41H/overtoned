@@ -1,7 +1,7 @@
 import { Actor, Canvas, vec, type Scene } from 'excalibur';
 import type { Chart, State } from '../../shared/engine/engine';
-import { beatAt, type Pattern } from '../../shared/engine/engine';
-import type { Cell } from '../../shared/engine/links';
+import { beatAt, type Attack } from '../../shared/engine/engine';
+import type { Cell } from '../../shared/engine/formations';
 import { REDUCED_MOTION } from '../theme';
 import { drawFighters } from './fighters';
 import { BOLT_MS, cellAt, layout, type Frame, type Shake } from './frame';
@@ -26,7 +26,7 @@ export class GridView {
   private shown: { x: number; y: number }[] = [];
   private lastNow = 0;
   private shaken = { hit: -Infinity, quake: -Infinity };
-  private shownPattern: Pattern | null = null;
+  private shownAttack: Attack | null = null;
   private nameMs = -Infinity;
 
   constructor(
@@ -115,8 +115,8 @@ export class GridView {
   /** When the running attack's name first showed, so the HUD can slide it in. */
   private nameSince(s: State, now: number): number {
     const p = s.attack?.pattern ?? null;
-    if (p !== this.shownPattern) this.nameMs = now;
-    this.shownPattern = p;
+    if (p !== this.shownAttack) this.nameMs = now;
+    this.shownAttack = p;
     return this.nameMs;
   }
 }
