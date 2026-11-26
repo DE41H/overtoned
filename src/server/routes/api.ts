@@ -13,7 +13,6 @@ import { dayKey } from '../../shared/engine/rng.ts';
 import { decodeInputs } from '../../shared/inputs.ts';
 import { trackForDay } from '../../shared/tracks.ts';
 
-// Redis keys
 const lbKey = (day: string) => `lb:${day}`; // sorted set: username → best score
 const sessionKey = (id: string) => `session:${id}`; // hash: user, day, startedAt, used
 
@@ -41,7 +40,6 @@ api.get('/init', async (c) => {
   });
 });
 
-/** Issues a one-time ticket for a run; /submit needs it, so a score can't be sent without playing. */
 api.post('/start', async (c) => {
   const username = await reddit.getCurrentUsername();
   if (!username) return c.json(fail('log in to play for a score'), 401);
@@ -76,16 +74,13 @@ api.post('/submit', async (c) => {
   const inputs = decodeInputs(body.inputs, chart.durationMs, MAX_INPUTS);
   if (!inputs) return c.json(fail('invalid inputs'), 400);
 
-  // A run can't have lasted longer than the real time since its ticket was issued.
   const lastMs = inputs.at(-1)?.timeMs ?? 0;
   if (Date.now() - Number(ticket.startedAt) + CLOCK_SLACK_MS < lastMs)
     return c.json(fail('run finished too fast'), 400);
 
-  // hIncrBy is atomic, so only one of two simultaneous submits sees 1.
   if ((await redis.hIncrBy(sKey, 'used', 1)) !== 1)
     return c.json(fail('session already used'), 400);
 
-  // The score is always recomputed here; the client never sends one.
   const { score } = simulate(chart, day, inputs);
   const key = lbKey(day);
   const prev = await redis.zScore(key, username);
