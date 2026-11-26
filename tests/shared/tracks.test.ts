@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { TRACKS, trackForDay } from './tracks.ts';
+import { TRACKS } from '../../src/shared/data/tracks.ts';
+import { trackForDay } from '../../src/shared/tracks.ts';
 
 test('trackForDay falls back to the latest earlier track, then the first', () => {
   const first = TRACKS[0];

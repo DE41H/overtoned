@@ -6,13 +6,13 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "deploy": "pnpm test:types && pnpm lint && devvit upload",
+    "deploy": "pnpm test:types && pnpm lint && pnpm test:unit && devvit upload",
     "dev": "devvit playtest",
-    "lint": "eslint src",
+    "lint": "eslint src tests",
     "login": "devvit login",
     "prettier": "prettier --write .",
-    "test:types": "tsc --build",
-    "test:unit": "node --test \"src/**/*.test.ts\""
+    "test:types": "tsc --build && tsc -p tests",
+    "test:unit": "node --test --experimental-test-module-mocks \"tests/**/*.test.ts\""
   },
   "engines": {
     "node": ">=24.0.0"

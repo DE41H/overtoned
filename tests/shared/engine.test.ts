@@ -15,17 +15,17 @@ import {
   simulate,
   START_POSITIONS,
   type Chart,
-  type Pattern,
-} from './engine.ts';
+  type Attack,
+} from '../../src/shared/engine/engine.ts';
 import {
   arrowsFor,
   FORMATIONS,
   fullyLinked,
   linkCounts,
   target,
-} from './links.ts';
-import { rng } from './rng.ts';
-import { LEVEL_COUNT, LEVELS } from './patterns.ts';
+} from '../../src/shared/engine/formations.ts';
+import { rng } from '../../src/shared/engine/rng.ts';
+import { ATTACKS } from '../../src/shared/engine/attacks.ts';
 
 const quiet: Chart = {
   bpm: 120,
@@ -35,7 +35,7 @@ const quiet: Chart = {
   attacks: [],
 };
 const long: Chart = { ...quiet, durationMs: 300_000 };
-const strike = (...cells: number[]): Pattern => ({
+const strike = (...cells: number[]): Attack => ({
   level: 1,
   name: 'Test',
   gapMs: 2000,
@@ -141,7 +141,7 @@ test('every move takes time off the running countdown', () => {
 });
 
 test('later waves count down from the pattern gap', () => {
-  const wave: Pattern = {
+  const wave: Attack = {
     level: 1,
     name: 'Test',
     gapMs: 1500,
@@ -290,14 +290,11 @@ test('hearts spawn on about 0.5% of beats', () => {
   assert.ok(total > 250 && total < 470, `got ${total} hearts, expected ~360`); // 200 × 360 × 0.005
 });
 
-test('10 levels of about 100 patterns, every wave leaving 3 squares free', () => {
-  assert.equal(LEVELS.length, LEVEL_COUNT);
+test('every level has attacks, every wave leaving 3 squares free', () => {
+  assert.equal(ATTACKS.length, LEVEL_MOVES.length);
   const keys = new Set<string>();
-  LEVELS.forEach((patterns, i) => {
-    assert.ok(
-      patterns.length >= 90 && patterns.length <= 110,
-      `level ${i + 1}`
-    );
+  ATTACKS.forEach((patterns, i) => {
+    assert.ok(patterns.length > 0, `level ${i + 1} is empty`);
     for (const p of patterns) {
       assert.equal(p.level, i + 1);
       keys.add(JSON.stringify([p.gapMs, p.steps]));
@@ -311,17 +308,17 @@ test('10 levels of about 100 patterns, every wave leaving 3 squares free', () =>
       }
     }
   });
-  assert.equal(keys.size, LEVELS.flat().length); // no duplicates
+  assert.equal(keys.size, ATTACKS.flat().length); // no duplicates
   // Harder levels hit more squares per wave or have more waves.
-  const weight = (l: Pattern[]) =>
+  const weight = (l: Attack[]) =>
     l.reduce((n, p) => n + p.steps.flat().length, 0) / l.length;
-  assert.ok(weight(LEVELS[0] ?? []) < weight(LEVELS[9] ?? []));
+  assert.ok(weight(ATTACKS[0] ?? []) < weight(ATTACKS[9] ?? []));
 });
 
 test('levels unlock with moves, and attacks never come from a locked level', () => {
   assert.equal(levelFor(0), 1);
   assert.equal(levelFor(LEVEL_MOVES[1] ?? 0), 2);
-  assert.equal(levelFor(1e9), LEVEL_COUNT);
+  assert.equal(levelFor(1e9), LEVEL_MOVES.length);
   const chart = makeChart({ bpm: 120, offsetMs: 0, durationMs: 120_000 }, 3);
   // Shuffle character 1 up and down every 300 ms, checking each running attack's level.
   const inputs = Array.from({ length: 300 }, (_, k) => ({
@@ -341,13 +338,145 @@ test('levels unlock with moves, and attacks never come from a locked level', () 
   assert.ok(seenTop > 1);
 });
 
-// Attacks are picked by position in LEVELS, so any change to the list changes every day's attacks
+// Attacks are picked by position in ATTACKS, so any change to the list changes every day's attacks
 // and the scores the server replays. If this fails on purpose, ship the change at a UTC day boundary
 // and paste the new fingerprint.
 test('the attack list has not changed by accident', () => {
   const fingerprint = createHash('sha256')
-    .update(JSON.stringify(LEVELS))
+    .update(JSON.stringify(ATTACKS))
     .digest('hex')
     .slice(0, 16);
-  assert.equal(fingerprint, 'baa1b6c0e71d77d9');
+  assert.equal(fingerprint, '5e0f7034f621dff4');
+});
+
+test('levelFor steps up exactly at each LEVEL_MOVES threshold', () => {
+  LEVEL_MOVES.forEach((m, i) => {
+    assert.equal(levelFor(m), i + 1, `at ${m} moves`);
+    if (m > 0) assert.equal(levelFor(m - 1), i, `just before ${m} moves`);
+  });
+});
+
+test('attacks come from one of the four highest unlocked levels', () => {
+  // A simple player that steps fighters off the squares the running wave will hit, so runs last
+  // long enough to unlock the top levels. Every new attack is checked the millisecond it starts.
+  let checked = 0;
+  let top = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    const chart = makeChart(
+      { bpm: 120, offsetMs: 0, durationMs: 120_000 },
+      seed
+    );
+    const live = new Run(chart, seed);
+    let prev = live.state.attack;
+    for (let t = 1; t <= chart.durationMs && !live.state.over; t++) {
+      const s = live.advance(t);
+      if (s.attack && s.attack !== prev && s.attack.step === 0) {
+        const level = s.attack.pattern.level;
+        // A move on the landing's millisecond counts after it: allow one move of slack.
+        assert.ok(
+          level <= levelFor(s.moves),
+          `level ${level} at ${s.moves} moves`
+        );
+        assert.ok(
+          level >= levelFor(Math.max(0, s.moves - 1)) - 3,
+          `level ${level} at ${s.moves} moves`
+        );
+        top = Math.max(top, level);
+        checked++;
+      }
+      prev = s.attack;
+      if (t % 250 || !s.attack) continue;
+      const cells = s.attack.pattern.steps[s.attack.step] ?? [];
+      const hit = s.positions.findIndex((p) => cells.includes(p));
+      const char = hit >= 0 ? hit : (t / 250) % 3;
+      const to = legalMoves(s.positions, char).find((c) => !cells.includes(c));
+      if (to !== undefined) live.push({ timeMs: t, char, to });
+    }
+  }
+  assert.ok(checked > 100, `only ${checked} attacks checked`);
+  assert.ok(top >= 9, `never got past level ${top}`);
+});
+
+test('the starting arrows are never already linked', () => {
+  for (let seed = 1; seed <= 500; seed++) {
+    const { positions, arrows } = new Run(quiet, seed).state;
+    assert.equal(fullyLinked(positions, arrows), false, `seed ${seed}`);
+  }
+});
+
+test('on the same millisecond an attack lands before a move dodges it', () => {
+  const chart: Chart = { ...quiet, attacks: [strike(6)] };
+  const s = simulate(chart, 1, [
+    { timeMs: ATTACK_COUNTDOWN_MS, char: 0, to: 3 },
+  ]);
+  assert.deepEqual(s.hp, [CHAR_HP - 1, CHAR_HP, CHAR_HP]);
+  assert.deepEqual(s.positions, [3, 4, 8]); // the move still happens afterwards
+});
+
+test('on the same millisecond a heart spawns before a move picks it up', () => {
+  const chart: Chart = { ...quiet, hearts: [{ timeMs: 1000, cell: 3 }] };
+  const s = simulate(chart, 1, [{ timeMs: 1000, char: 0, to: 3 }]);
+  assert.equal(s.heart, null);
+  assert.equal(s.healMs[0], 1000);
+});
+
+test('advance never goes backwards in time', () => {
+  const live = new Run(quiet, 1);
+  assert.equal(live.advance(1000).timeMs, 1000);
+  assert.equal(live.advance(500).timeMs, 1000);
+});
+
+test('a move pushed for a time already shown is dropped, so the replay matches', () => {
+  const chart: Chart = { ...quiet, attacks: [strike(6)] };
+  const live = new Run(chart, 1);
+  live.advance(6000); // the strike on 6 landed at 5 s
+  live.push({ timeMs: 4000, char: 0, to: 3 }); // would have dodged it
+  const a = live.advance(7000);
+  const b = simulate(chart, 1, live.inputs, 7000);
+  assert.equal(live.inputs.length, 0);
+  assert.deepEqual([a.hp, a.positions, a.moves], [b.hp, b.positions, b.moves]);
+  assert.deepEqual(a.hp, [CHAR_HP - 1, CHAR_HP, CHAR_HP]);
+});
+
+test('the run ends with the song, and moves after it are ignored', () => {
+  const s = simulate(quiet, 1, [
+    { timeMs: quiet.durationMs + 1, char: 0, to: 3 },
+  ]);
+  assert.equal(s.over, true);
+  assert.equal(s.timeMs, quiet.durationMs);
+  assert.equal(s.moves, 0);
+  assert.equal(simulate(quiet, 1, [], quiet.durationMs - 1).over, false);
+});
+
+test('makeChart is deterministic and puts hearts on beats, in time order', () => {
+  const song = { bpm: 133, offsetMs: 250, durationMs: 600_000 };
+  const a = makeChart(song, 20261126);
+  assert.deepEqual(a, makeChart(song, 20261126));
+  assert.notDeepEqual(a.hearts, makeChart(song, 20261127).hearts);
+  assert.ok(a.hearts.length > 0);
+  const beatMs = 60_000 / song.bpm;
+  a.hearts.forEach((h, i) => {
+    const beats = (h.timeMs - song.offsetMs) / beatMs;
+    assert.ok(
+      Math.abs(beats - Math.round(beats)) < 1e-6,
+      `heart ${i} off the beat`
+    );
+    assert.ok(h.timeMs >= song.offsetMs && h.timeMs < song.durationMs);
+    // The engine walks hearts in order, so they must be sorted.
+    if (i > 0) assert.ok(h.timeMs > (a.hearts[i - 1]?.timeMs ?? -1));
+  });
+  assert.equal(a.bpm, song.bpm);
+  assert.equal(a.attacks, undefined); // attacks are picked during the run
+});
+
+test('a run with no scripted attacks keeps picking new ones', () => {
+  const chart = makeChart({ bpm: 120, offsetMs: 0, durationMs: 60_000 }, 3);
+  const names = new Set<string>();
+  const live = new Run(chart, 3);
+  for (let t = 0; t < 30_000 && !live.state.over; t += 100) {
+    const s = live.advance(t);
+    assert.ok(s.attack, `no attack at ${t} ms`);
+    names.add(JSON.stringify(s.attack.pattern));
+  }
+  assert.ok(names.size > 1);
 });

@@ -18,12 +18,14 @@ You are writing a Devvit web application that will be executed on Reddit.com.
     - `game.html`: The Excalibur entry point (Expanded View).
     - `splash.html`: The tiny feed entry point (no game engine) (Inline View). This will be shown in the reddit.com feed. Please keep it fast and keep heavy dependencies inside of `game.html`
 - `/src/shared`: **Shared Code**. Code to share between the client and server
-  - `engine/`: `engine.ts` (rules, countdowns, levels), `patterns.ts` (the 1,000 attacks), `links.ts`, `rng.ts`, `engine.test.ts`
-  - `tracks.ts`: one row per day of song metadata (+ `tracks.test.ts`)
-  - `inputs.ts`: packs a run's inputs into one integer each for `/api/submit` (+ `inputs.test.ts`)
+  - `data/`: hand-edited content, one row per line: `attacks.ts` (the 776 attacks), `formations.ts` (the 120 ways 3 fighters can stand touching; arrows are derived from them), `tracks.ts` (one song per day)
+  - `engine/`: `engine.ts` (rules, countdowns, levels), `attacks.ts` (loads and checks `data/attacks.ts`), `formations.ts` (arrows; loads `data/formations.ts`), `rng.ts`
+  - `tracks.ts`: `Track` type and `trackForDay`
+  - `inputs.ts`: packs a run's inputs into one integer each for `/api/submit`
   - `api.ts`: request/response types for the endpoints
 - `/src/client` details: `scenes/` (Boot, Menu, Demo, Battle, Results, Leaderboard), `render/` (battle drawing, one file per part: `view.ts` runs the frame, `pen.ts` records draw calls into a reused command buffer, `frame.ts` layout + shared frame data; no rules), `ui.ts` (labels, buttons, screens), `theme.ts` (colours, fonts, easing), `clock.ts` (audio clock, calibration, background song loading started as the game opens), `api.ts` (server calls), `demo-inputs.json` (the scripted ghost run: its own fixed chart, inputs, captions)
 - `/src/server` details: `routes/` (`api.ts`, `menu.ts`, `triggers.ts`), `core/post.ts` (creates the game post)
+- `/tests`: unit tests (node:test), mirroring `src/`: `shared/` (engine, formations, attacks, rng, inputs, tracks, the demo script), `server/` (routes against in-memory redis/reddit stand-ins), `client/` (pure helpers). Type-checked by `tests/tsconfig.json` and linted.
 - `/public`: copied as-is into the client build. `public/audio/<id>.mp3` holds one file per daily song; `public/fonts/` holds the bundled font.
 - Root config (`package.json`, `devvit.json`, `tsconfig*.json`, `vite.config.ts`, `eslint.config.js`) stays in the root so the tools find it without flags.
 
@@ -44,7 +46,7 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 
 - `pnpm test:types`: Check typescript types
 - `pnpm lint`: Check the linter
-- `pnpm test:unit`: Run unit tests (node:test)
+- `pnpm test:unit`: Run unit tests in `tests/` (node:test; `pnpm deploy` runs it too)
 
 ## Project rules
 
@@ -63,7 +65,7 @@ A daily battle on a 3×3 grid, set to the day's song. You control 3 fighters; th
 
 - **Controls:** tap a fighter to select it; the empty squares next to it get gold corner brackets. Tap one to move there. The fighter stays selected so you can keep moving it; tap it again (or any other square) to drop it. On touch screens you can also swipe a fighter one square in any direction.
 - **Attacks** run one at a time. Each starts a 5 s countdown on its target squares (red hatching that thickens, a frame closing in, the seconds left), then lands. Each wave's targets are fired from the record as red notes that fly to the squares, and the record glares as the wave is about to land. Every move takes 0.5 s off the running countdown (`MOVE_COST_MS`), and enough moves make it land immediately. Later waves of the same attack count down from the pattern's gap (2.5 s or 1.5 s). The pattern's name and wave number show bottom-left under the grid, the score bottom-right; the next wave shows as a faint outline.
-- **Levels:** 1,000 attack patterns, generated and sorted by difficulty (squares per wave; each later wave weighted by the squares it newly threatens and its speed) into 10 levels of 100. Families: one-wave strikes of 1–6 squares (Spark, Scatter, Line, Cross, Barrage…), Chase, Spin, Orbit, Snake, Swap, Squeeze, Checker, Earthquake, Landslide, Ripple, Implode, Bloom, Wilt and Rain. Strikes of 4–6 squares appear once per rotation/reflection. Every wave hits at most 6 squares, so at least 3 are always safe.
+- **Levels:** 776 attacks in `data/attacks.ts`, each tagged with a level (1–10, one per `LEVEL_MOVES` entry); originally generated and sorted by difficulty (squares per wave; each later wave weighted by the squares it newly threatens and its speed) into levels of 100 (seeded random "Rain" filler has since been removed, so levels hold 60–100). Families: one-wave strikes of 1–6 squares (Spark, Scatter, Line, Cross, Barrage…), Chase, Spin, Orbit, Snake, Swap, Squeeze, Checker, Earthquake, Landslide, Ripple, Implode, Bloom and Wilt. Strikes of 4–6 squares appear once per rotation/reflection. Every wave hits at most 6 squares, so at least 3 are always safe.
 - Levels unlock by total moves (`LEVEL_MOVES`: 0, 10, 22, 36, 52, 70, 92, 118, 148, 184). Each attack picks one of the four highest unlocked levels, then a random pattern in it, from the day seed, so the same moves give everyone the same attacks.
 - **HP is per fighter (3 each).** Each hit greys that fighter's tile and changes its face (smile → worried → scared with a sweat drop → crossed out); the run is lost as soon as any one fighter falls.
 - **The record never runs out.** Score is the total link damage dealt; the run ends when a fighter falls or the song ends.
@@ -72,7 +74,7 @@ A daily battle on a 3×3 grid, set to the day's song. You control 3 fighters; th
 ### Arrow links
 
 - Arrows point at any of the 8 neighbours (diagonals too). An arrow links when the cell it points at holds another of your fighters; a linked arrow glows gold.
-- The arrows always describe one formation: a way the 3 fighters can stand touching each other (8-way) somewhere on the grid. Each fighter points at every teammate it touches in that formation, so arrows come in interlocking pairs (A→B and B→A) and each fighter has 1 or 2. `FORMATIONS` in `links.ts` lists all 120.
+- The arrows always describe one formation: a way the 3 fighters can stand touching each other (8-way) somewhere on the grid. Each fighter points at every teammate it touches in that formation, so arrows come in interlocking pairs (A→B and B→A) and each fighter has 1 or 2. `data/formations.ts` lists all 120.
 - The record is hit for 3 (`LINK_DAMAGE`) only when every arrow of all 3 fighters links at once. Checked after every move; the hit lands immediately.
 - After every successful attack the arrows reroll to a random formation the fighters aren't already standing in, so the same link can't be farmed.
 - Fighters still move orthogonally only (`MOVES`); only arrows use diagonals.

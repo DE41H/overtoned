@@ -27,5 +27,5 @@ Built with Devvit Web, Excalibur and Hono. The game rules are a pure, determinis
 ### Adding a daily song
 
 1. Drop `public/audio/<id>.mp3` (mp3, since iOS Safari can't play Ogg).
-2. Add a row to `TRACKS` in `src/shared/tracks.ts`: `day`, `id`, `title`, `artist`, `license`, `source`, `bpm`, `offsetMs`, `durationMs`.
+2. Add a row to `TRACKS` in `src/shared/data/tracks.ts`: `day`, `id`, `title`, `artist`, `license`, `source`, `bpm`, `offsetMs`, `durationMs`.
 3. Deploy. A day with no row replays the latest earlier song.
