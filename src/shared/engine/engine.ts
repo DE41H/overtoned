@@ -27,8 +27,6 @@ export type Running = {
   dueMs: number;
 };
 export type Landing = { timeMs: number; cells: Cell[]; name: string };
-
-/** Everything about a run at one moment. `step` never changes a state; it returns the next one. */
 export type State = Readonly<{
   timeMs: number;
   positions: readonly Cell[];
@@ -40,7 +38,6 @@ export type State = Readonly<{
   dead: number | null;
   heart: Cell | null;
   attack: Running | null;
-  // Event times (-Infinity = never), so the renderer animates from the audio clock.
   lastHit: Hit | null;
   lastLanding: Landing | null;
   hurtMs: readonly number[];
@@ -48,7 +45,6 @@ export type State = Readonly<{
   heartMs: number;
   arrowsMs: number;
   moveMs: number;
-  // Bookkeeping, so the next state depends only on this one, the chart and the inputs.
   arrowsRng: number;
   attackRng: number;
   heartIndex: number;
@@ -82,7 +78,6 @@ export function makeChart(song: Song, seed: string): Chart {
   const beatMs = 60_000 / song.bpm;
   const roll = rng(seed, 'hearts');
   const hearts: HeartSpawn[] = [];
-  // Beat k's time from k, not by summing: no float drift over a long song.
   for (
     let k = 0, t = song.offsetMs;
     t < song.durationMs;
@@ -104,14 +99,12 @@ export function legalMoves(positions: readonly Cell[], char: number): Cell[] {
   return out;
 }
 
-/** Never a formation the fighters already stand in: it would fire for free. */
 function rollArrows(arrowsRng: number, positions: readonly Cell[]) {
   const pool = FORMATIONS.filter((f) => !fullyLinked(positions, f));
   const [r, next] = draw(arrowsRng);
   return { arrows: pool[Math.floor(r * pool.length)] ?? [], arrowsRng: next };
 }
 
-/** Scripted, or one of the four highest unlocked levels (so easier ones keep turning up) then any attack in it. */
 function startAttack(chart: Chart, s: State, t: number): State {
   let pattern: Attack | undefined;
   let { attackRng, scriptedIndex } = s;
@@ -169,7 +162,6 @@ export function start(chart: Chart, seed: string): State {
   );
 }
 
-/** The state after the next event, if it happens by `end`. Same millisecond: wave, then heart, then move. */
 export function step(
   chart: Chart,
   s: State,
@@ -179,7 +171,6 @@ export function step(
   if (s.over) return undefined;
   const heart = chart.hearts[s.heartIndex];
   const input = inputs[s.inputIndex];
-  // Moves can pull a countdown into the past; the wave then lands right away.
   const attackT = s.attack ? Math.max(s.attack.dueMs, s.timeMs) : Infinity;
   const heartT = heart?.timeMs ?? Infinity;
   const t = Math.min(attackT, heartT, input?.timeMs ?? Infinity);
@@ -197,14 +188,12 @@ export function step(
     });
   else if (input) {
     next = { ...s, timeMs: t, inputIndex: s.inputIndex + 1 };
-    // Out-of-order moves are skipped; `>=` is false for NaN too.
     if (input.timeMs >= s.lastInputMs)
       next = move({ ...next, lastInputMs: input.timeMs }, input);
   } else return undefined;
   return next.dead === null ? next : { ...next, over: true };
 }
 
-/** Every event up to `untilMs`, never backwards and never past the song. */
 export function advance(
   chart: Chart,
   s: State,
@@ -222,7 +211,6 @@ export function advance(
   return { ...s, timeMs: end, over: end >= chart.durationMs };
 }
 
-/** A run replayed from scratch: what the server scores. */
 export function simulate(
   chart: Chart,
   seed: string,
@@ -232,7 +220,6 @@ export function simulate(
   return advance(chart, start(chart, seed), inputs, untilMs);
 }
 
-/** A live run for a scene: the latest state and the moves so far. Each frame steps only its new events. */
 export class Run {
   private s: State;
   private readonly chart: Chart;
@@ -253,8 +240,6 @@ export class Run {
   }
 
   push(input: Input): void {
-    // A move before `state.timeMs` would rewrite what was already shown; the server only sees
-    // `inputs`, so dropping it keeps its replay identical to the run the player watched.
     if (input.timeMs >= this.s.timeMs) this.queue.push(input);
   }
 
@@ -311,14 +296,12 @@ function move(s: State, { char, to }: Input): State {
     attack: s.attack && { ...s.attack, dueMs: s.attack.dueMs - MOVE_COST_MS },
   });
   if (!fullyLinked(moved.positions, moved.arrows)) return moved;
-  // Arrows pair up (A→B and B→A): keep each pair once, from the lower cell.
   const beams = moved.positions.flatMap((from, c) =>
     (moved.arrows[c] ?? []).flatMap((d) => {
       const t = target(from, d);
       return t !== null && t > from ? [{ from, to: t }] : [];
     })
   );
-  // Every hit rerolls the arrows, so the same link can't be farmed.
   return {
     ...moved,
     ...rollArrows(moved.arrowsRng, moved.positions),

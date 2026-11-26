@@ -52,7 +52,7 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 
 - All game rules live in `src/shared/engine`. It must not import Excalibur, Devvit or browser APIs.
 - Excalibur scenes only render engine state; they never decide hits, links or score.
-- The client keeps one `Run` per battle and advances it each frame (never replay from zero); `simulate()` is the from-scratch replay the server uses, and the tests check the two agree.
+- The engine is pure: `step(chart, state, inputs, end)` returns the state after the next event and never mutates the one it was given; `advance()` loops it, `simulate()` is `advance()` from `start()`. The client keeps one `Run` (a thin holder of the latest state and the moves) per battle and advances it each frame (never replay from zero); the server uses `simulate()`, and the tests check the two agree.
 - Time gameplay with the audio clock (`src/client/clock.ts`), never the engine's frame time/`elapsed`.
 - The server recomputes scores by replaying inputs; never accept a score from the client.
 - Attacks are generated in `src/shared/engine` because the server needs the same ones to replay submitted inputs.

@@ -14,6 +14,10 @@ import {
   Run,
   simulate,
   START_POSITIONS,
+  start,
+  step,
+  advance,
+  type State,
   type Chart,
   type Attack,
 } from '../../src/shared/engine/engine.ts';
@@ -381,10 +385,11 @@ test('attacks come from one of the four highest unlocked levels', () => {
       String(seed)
     );
     const live = new Run(chart, String(seed));
-    let prev = live.state.attack;
+    // A new attack is picked exactly when the attacks stream draws.
+    let prevRng = live.state.attackRng;
     for (let t = 1; t <= chart.durationMs && !live.state.over; t++) {
       const s = live.advance(t);
-      if (s.attack && s.attack !== prev && s.attack.step === 0) {
+      if (s.attack && s.attackRng !== prevRng) {
         const level = s.attack.pattern.level;
         // A move on the landing's millisecond counts after it: allow one move of slack.
         assert.ok(
@@ -398,7 +403,7 @@ test('attacks come from one of the four highest unlocked levels', () => {
         top = Math.max(top, level);
         checked++;
       }
-      prev = s.attack;
+      prevRng = s.attackRng;
       if (t % 250 || !s.attack) continue;
       const cells = s.attack.pattern.steps[s.attack.step] ?? [];
       const hit = s.positions.findIndex((p) => cells.includes(p));
@@ -493,4 +498,46 @@ test('a run with no scripted attacks keeps picking new ones', () => {
     names.add(JSON.stringify(s.attack.pattern));
   }
   assert.ok(names.size > 1);
+});
+
+test('step is pure: it never changes the state it is given', () => {
+  // Deep-freeze every state; any write to an old one throws (modules run in strict mode).
+  const freeze = (v: unknown): void => {
+    if (v === null || typeof v !== 'object' || Object.isFrozen(v)) return;
+    Object.freeze(v);
+    for (const x of Object.values(v)) freeze(x);
+  };
+  const chart = makeChart(
+    { bpm: 120, offsetMs: 0, durationMs: 60_000 },
+    'pure'
+  );
+  const next = rng('pure-moves', 'arrows');
+  const inputs = Array.from({ length: 200 }, (_, k) => ({
+    timeMs: 250 * (k + 1),
+    char: Math.floor(next() * 3),
+    to: Math.floor(next() * 9),
+  }));
+  let s: State = start(chart, 'pure');
+  const seen: State[] = [];
+  for (
+    let n = step(chart, s, inputs, Infinity);
+    n;
+    n = step(chart, s, inputs, Infinity)
+  ) {
+    freeze(s);
+    seen.push(s);
+    s = n;
+  }
+  assert.ok(seen.length > 50, `only ${seen.length} events`);
+  // Stepping again from an old state gives the same answer: nothing hidden moved on.
+  const again = seen[50];
+  assert.ok(again);
+  assert.deepEqual(
+    step(chart, again, inputs, Infinity),
+    step(chart, again, inputs, Infinity)
+  );
+  assert.deepEqual(
+    advance(chart, start(chart, 'pure'), inputs),
+    simulate(chart, 'pure', inputs)
+  );
 });
