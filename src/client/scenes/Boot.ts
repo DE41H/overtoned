@@ -1,12 +1,12 @@
-import { Scene } from 'excalibur';
-import { devScene, loadSession, session } from '../api';
-import { loadMusic } from '../clock';
-import { FONTS } from '../theme';
-import type { ResultsData } from './Battle';
+import { go, isScene, type Scene } from '../app.ts';
+import { devScene, loadSession, session } from '../api.ts';
+import { loadMusic } from '../clock.ts';
+import { FONTS } from '../theme.ts';
+import { showResults } from './Results.ts';
 
-export class Boot extends Scene {
-  override onActivate() {
-    // Text is rasterised once and cached, so the display font must be ready before any scene draws text.
+export class Boot implements Scene {
+  enter() {
+    // Wait for the display font so no screen first draws in the fallback face.
     const font = document.fonts.load(`32px ${FONTS.display}`).catch(() => []);
     void Promise.all([loadSession(), font]).then(() => {
       // Same id as the load game.ts started → no-op; only a server-side correction starts a new one.
@@ -15,15 +15,11 @@ export class Boot extends Scene {
     });
   }
 
+  frame() {} // a blank page while loading
+
   private next() {
     if (devScene === 'Results')
-      void this.engine.goToScene<ResultsData>('Results', {
-        sceneActivationData: {
-          score: 27,
-          result: null,
-          headline: 'Green fell',
-        },
-      });
-    else void this.engine.goToScene(devScene ?? 'Menu');
+      showResults({ score: 27, result: null, headline: 'Green fell' });
+    else go(devScene !== null && isScene(devScene) ? devScene : 'Menu');
   }
 }

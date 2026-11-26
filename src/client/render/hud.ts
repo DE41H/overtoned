@@ -1,5 +1,5 @@
-import { CSS, easeOut, progress } from '../theme';
-import type { Frame } from './frame';
+import { CSS, easeOut, progress } from '../theme.ts';
+import type { Frame } from './frame.ts';
 
 /**
  * Under the grid: the running attack's name on the left (slides in when a new one starts, `nameMs`)

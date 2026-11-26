@@ -1,17 +1,16 @@
-import { Actor, Canvas, vec, type Scene } from 'excalibur';
-import type { Chart, State } from '../../shared/engine/engine';
-import { beatAt, type Attack } from '../../shared/engine/engine';
-import type { Cell } from '../../shared/engine/formations';
-import { REDUCED_MOTION } from '../theme';
-import { drawFighters } from './fighters';
-import { BOLT_MS, cellAt, layout, type Frame, type Shake } from './frame';
-import { drawHitFx } from './hitFx';
-import { drawHud } from './hud';
-import { drawPatternFx } from './patternFx';
-import { Pen } from './pen';
-import { drawRecord } from './record';
-import { drawAttack, drawHints } from './stage';
-import { drawVolley } from './volley';
+import { screen, shake } from '../app.ts';
+import type { Chart, State } from '../../shared/engine/engine.ts';
+import { beatAt, type Attack } from '../../shared/engine/engine.ts';
+import type { Cell } from '../../shared/engine/formations.ts';
+import { drawFighters } from './fighters.ts';
+import { BOLT_MS, cellAt, layout, type Frame, type Shake } from './frame.ts';
+import { drawHitFx } from './hitFx.ts';
+import { drawHud } from './hud.ts';
+import { drawPatternFx } from './patternFx.ts';
+import { Pen } from './pen.ts';
+import { drawRecord } from './record.ts';
+import { drawAttack, drawHints } from './stage.ts';
+import { drawVolley } from './volley.ts';
 
 /** Draws engine state. Holds no game rules: everything comes from `State`, animated from the audio clock. */
 export class GridView {
@@ -20,8 +19,6 @@ export class GridView {
   private fighters = new Pen();
   private fx = new Pen();
   private texts = new Pen();
-  private canvas: Canvas;
-  private canvasSize = '';
   /** Smoothed on-screen fighter positions, so moves glide instead of jumping. */
   private shown: { x: number; y: number }[] = [];
   private lastNow = 0;
@@ -29,27 +26,22 @@ export class GridView {
   private shownAttack: Attack | null = null;
   private nameMs = -Infinity;
 
-  constructor(
-    private scene: Scene,
-    private chart: Chart,
-    private title = '',
-    private bottomPad = 0
-  ) {
-    const layers = [this.base, this.fighters, this.fx, this.texts];
-    this.canvas = new Canvas({
-      width: 1,
-      height: 1,
-      cache: false,
-      smoothing: true,
-      // The whole screen is redrawn every frame; 3× DPR would fill 9× the pixels for little visible gain.
-      quality: Math.min(2, devicePixelRatio || 1),
-      draw: (c) => {
-        for (const l of layers) l.replay(c);
-      },
-    });
-    const actor = new Actor({ pos: vec(0, 0), anchor: vec(0, 0) });
-    actor.graphics.use(this.canvas);
-    scene.add(actor);
+  private chart: Chart;
+  private title: string;
+  private bottomPad: number;
+
+  constructor(chart: Chart, title = '', bottomPad = 0) {
+    this.chart = chart;
+    this.title = title;
+    this.bottomPad = bottomPad;
+  }
+
+  /** Draws what the last draw() recorded. */
+  paint(c: CanvasRenderingContext2D): void {
+    c.save();
+    for (const l of [this.base, this.fighters, this.fx, this.texts])
+      l.replay(c);
+    c.restore();
   }
 
   setTitle(t: string): void {
@@ -57,17 +49,12 @@ export class GridView {
   }
 
   cellAt(px: number, py: number): Cell | null {
-    const { width: W, height: H } = this.scene.engine.screen.resolution;
+    const { width: W, height: H } = screen;
     return cellAt(layout(W, H, this.title, this.bottomPad), px, py);
   }
 
   draw(s: State, now: number, selected: number | null = null): void {
-    const { width: W, height: H } = this.scene.engine.screen.resolution;
-    if (this.canvasSize !== `${W}x${H}`) {
-      this.canvasSize = `${W}x${H}`;
-      this.canvas.width = W;
-      this.canvas.height = H;
-    }
+    const { width: W, height: H } = screen;
     const L = layout(W, H, this.title, this.bottomPad);
     const beat = beatAt(this.chart, now);
     const hitT = s.lastHit?.timeMs ?? -Infinity;
@@ -106,10 +93,9 @@ export class GridView {
   }
 
   private shake: Shake = (kind, at, frac, ms) => {
-    if (this.shaken[kind] === at || REDUCED_MOTION) return;
+    if (this.shaken[kind] === at) return;
     this.shaken[kind] = at;
-    const w = this.scene.engine.screen.resolution.width;
-    this.scene.camera.shake(w * frac, w * frac, ms);
+    shake(screen.width * frac, ms);
   };
 
   /** When the running attack's name first showed, so the HUD can slide it in. */

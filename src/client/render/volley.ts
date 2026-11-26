@@ -1,5 +1,5 @@
-import { COLORS, easeOut, progress } from '../theme';
-import { center, LAUNCH_MS, waveStart, type Frame } from './frame';
+import { COLORS, easeOut, progress } from '../theme.ts';
+import { center, LAUNCH_MS, waveStart, type Frame } from './frame.ts';
 
 const STAGGER_MS = 45;
 

@@ -22,7 +22,6 @@
     "@devvit/web": "0.15.4",
     "@hono/node-server": "2.1.6",
     "devvit": "0.15.4",
-    "excalibur": "1.0.1",
     "hono": "4.13.17"
   },
   "devDependencies": {

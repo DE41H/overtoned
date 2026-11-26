@@ -1,6 +1,6 @@
-import { CSS, FONTS, rgba } from '../theme';
-import { wrap } from '../ui';
-import { sketchArc, sketchLine, sketchRect } from './sketch';
+import { CSS, FONTS, rgba } from '../theme.ts';
+import { wrap } from '../ui.ts';
+import { sketchArc, sketchLine, sketchRect } from './sketch.ts';
 
 type TextStyle = {
   size: number;

@@ -1,8 +1,8 @@
-import { CHAR_HP } from '../../shared/engine/engine';
-import { delta, target } from '../../shared/engine/formations';
-import { COLORS, easeOut, mix, progress, REDUCED_MOTION } from '../theme';
-import { BOLT_MS, center, type Frame } from './frame';
-import type { Pen } from './pen';
+import { CHAR_HP } from '../../shared/engine/engine.ts';
+import { delta, target } from '../../shared/engine/formations.ts';
+import { COLORS, easeOut, mix, progress, REDUCED_MOTION } from '../theme.ts';
+import { BOLT_MS, center, type Frame } from './frame.ts';
+import type { Pen } from './pen.ts';
 
 /**
  * Framed tiles with faces and arrow notches. `shown` holds smoothed on-screen positions so moves

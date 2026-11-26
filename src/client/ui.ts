@@ -1,29 +1,102 @@
 import {
-  Actor,
-  BaseAlign,
-  Canvas,
-  Color,
-  Fade,
-  Font,
-  FontStyle,
-  FontUnit,
-  Label,
-  MoveToWithOptions,
-  ParallelActions,
-  Scene,
-  TextAlign,
-  vec,
-  type SceneActivationContext,
-  type Subscription,
-} from 'excalibur';
-import { sketchRect } from './render/sketch';
-import { COLORS, CSS, easeOut, FONTS, REDUCED_MOTION, rgba } from './theme';
+  invalidate,
+  isCurrent,
+  screen,
+  type Scene,
+  type Touch,
+} from './app.ts';
+import { sketchRect } from './render/sketch.ts';
+import {
+  COLORS,
+  CSS,
+  easeOut,
+  FONTS,
+  progress,
+  REDUCED_MOTION,
+  rgba,
+} from './theme.ts';
 
-/** Points the camera at the middle of the screen, so world coordinates equal screen pixels. Returns the screen size. */
-export function fit(scene: Scene) {
-  const { width, height } = scene.engine.screen.resolution;
-  scene.camera.pos = vec(width / 2, height / 2);
-  return { width, height };
+/**
+ * Something laid out once and drawn every frame, centred on (x, y): a label, a button, a picture.
+ * `shownAt` drives the drift-in, `pressedAt` a button's squash.
+ */
+export type Item = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  alpha: number;
+  paint: (c: CanvasRenderingContext2D, now: number) => void;
+  click?: () => void;
+  shownAt?: number;
+  pressedAt?: number;
+};
+
+export type Label = Item & { text: string };
+
+/** Anything that holds items: a screen, or the battle's start veil. */
+export type Layer = { items: Item[] };
+
+const PRESS_MS = 70; // squash in, then out, then the click fires
+const SHOW_MS = 340; // the drift-in
+const SLOP_PX = 10; // fingers land a little off; buttons forgive it
+
+export function drawItems(
+  c: CanvasRenderingContext2D,
+  items: Item[],
+  now: number
+) {
+  // No copy: a click that changes screens replaces the items array instead of editing this one.
+  for (const it of items) {
+    let alpha = it.alpha;
+    let dy = 0;
+    if (it.shownAt !== undefined) {
+      alpha *= progress(now, it.shownAt, 260);
+      dy = 14 * (1 - easeOut(progress(now, it.shownAt, SHOW_MS)));
+    }
+    let scale = 1;
+    if (it.pressedAt !== undefined) {
+      const p = now - it.pressedAt;
+      scale = 1 - 0.07 * Math.max(0, 1 - Math.abs(p - PRESS_MS) / PRESS_MS);
+      if (p >= PRESS_MS * 2 && it.click) {
+        const click = it.click;
+        it.click = undefined; // once only, like the old busy flag
+        click();
+      }
+    }
+    if (alpha <= 0) continue;
+    c.save();
+    c.globalAlpha *= Math.min(1, alpha);
+    c.translate(it.x, it.y + dy);
+    if (scale !== 1) c.scale(scale, scale);
+    it.paint(c, now);
+    c.restore();
+  }
+}
+
+/** True once none of the items is mid-animation, so redrawing them would change nothing. */
+export function settled(items: Item[], now: number): boolean {
+  return items.every(
+    (it) =>
+      (it.shownAt === undefined || now - it.shownAt > SHOW_MS) &&
+      (it.pressedAt === undefined ||
+        (!it.click && now - it.pressedAt > PRESS_MS * 2))
+  );
+}
+
+/** Presses the button under the touch: the nearest one, if the slop makes two overlap. */
+export function pressAt(items: Item[], t: Touch) {
+  let best: Item | null = null;
+  let bestD = Infinity;
+  for (const it of items) {
+    if (!it.click || it.pressedAt !== undefined) continue;
+    const dx = Math.abs(t.x - it.x);
+    const dy = Math.abs(t.y - it.y);
+    if (dx > it.w / 2 + SLOP_PX || dy > it.h / 2 + SLOP_PX) continue;
+    const d = Math.max(dx - it.w / 2, dy - it.h / 2);
+    if (d < bestD) [best, bestD] = [it, d];
+  }
+  if (best) best.pressedAt = t.at;
 }
 
 const measurer = document.createElement('canvas').getContext('2d');
@@ -50,7 +123,7 @@ export function wrap(
 }
 
 export function label(
-  scene: Scene,
+  layer: Layer,
   x: number,
   y: number,
   text: string,
@@ -58,54 +131,65 @@ export function label(
   font: 'display' | 'ui' = 'display',
   color: string = CSS.paper,
   maxWidth?: number,
-  align: TextAlign = TextAlign.Center
+  align: CanvasTextAlign = 'center'
 ): Label {
-  // Wrap whole words ourselves: Excalibur's maxWidth breaks lines mid-word.
-  if (measurer && maxWidth !== undefined) {
-    measurer.font = `${font === 'display' ? '' : 'bold '}${size}px ${FONTS[font]}`;
-    text = wrap(measurer, text, maxWidth).join('\n');
-  }
-  const l = new Label({
+  let wrappedText: string | null = null;
+  let lines: string[] = [];
+  // the hand font has one weight; faux bold smears it
+  const css = `${font === 'display' ? '' : 'bold '}${size}px ${FONTS[font]}`;
+  const l: Label = {
+    x,
+    y,
+    w: 0,
+    h: 0,
+    alpha: 1,
     text,
-    pos: vec(x, y),
-    color: Color.fromHex(color),
-    font: new Font({
-      family: FONTS[font],
-      size,
-      unit: FontUnit.Px,
-      style: FontStyle.Normal,
-      bold: font === 'ui', // the hand font has one weight; faux bold smears it
-      textAlign: align,
-      baseAlign: BaseAlign.Middle,
-      lineHeight: size * 1.1,
-      quality: 3,
-    }),
-  });
-  scene.add(l);
+    paint: (c) => {
+      c.font = css;
+      c.textAlign = align;
+      c.textBaseline = 'middle';
+      c.fillStyle = color;
+      if (l.text !== wrappedText) {
+        // Measure only when the text changes, not every frame.
+        wrappedText = l.text;
+        lines =
+          maxWidth === undefined
+            ? l.text.split('\n')
+            : wrap(c, l.text, maxWidth);
+      }
+      const lh = size * 1.1;
+      lines.forEach((line, i) =>
+        c.fillText(line, 0, (i - (lines.length - 1) / 2) * lh)
+      );
+    },
+  };
+  layer.items.push(l);
   return l;
 }
 
 /** Hand-drawn box button: marker-filled for the main action, outlined for the rest. Presses with a quick squash. */
 export function button(
-  scene: Scene,
+  layer: Layer,
   x: number,
   y: number,
   text: string,
   onClick: () => void,
   primary = true
-): Actor {
+): Item {
   const font = `bold 19px ${FONTS.ui}`;
   if (measurer) measurer.font = font;
   const tw = measurer?.measureText(text).width ?? text.length * 11;
   const w = Math.max(200, tw + 64);
   const h = 54;
-  const pill = new Canvas({
-    width: w,
-    height: h,
-    cache: true,
-    smoothing: true,
-    quality: Math.min(3, devicePixelRatio || 1),
-    draw: (ctx) => {
+  const b: Item = {
+    x,
+    y,
+    w,
+    h,
+    alpha: 1,
+    click: onClick,
+    paint: (ctx) => {
+      ctx.translate(-w / 2, -h / 2);
       if (primary) {
         ctx.beginPath();
         ctx.roundRect(5, 5, w - 10, h - 10, 8);
@@ -124,64 +208,61 @@ export function button(
       ctx.fillStyle = CSS.ink;
       ctx.fillText(text, w / 2, h / 2);
     },
-  });
-  const b = new Actor({ pos: vec(x, y), width: w, height: h });
-  b.graphics.use(pill);
-  let busy = false;
-  b.on('pointerdown', () => {
-    if (busy) return;
-    busy = true;
-    b.actions
-      .scaleTo({ scale: vec(0.93, 0.93), duration: 70 })
-      .scaleTo({ scale: vec(1, 1), duration: 70 })
-      .callMethod(onClick);
-  });
-  scene.add(b);
+  };
+  layer.items.push(b);
   return b;
 }
 
 /** A scene laid out once in build(), rebuilt from scratch whenever the webview changes size (rotation, expanded view). */
-export abstract class Screen<T = undefined> extends Scene<T> {
-  private resize: Subscription | null = null;
+export abstract class Screen implements Scene, Layer {
+  items: Item[] = [];
 
   protected abstract build(width: number, height: number): void;
 
-  override onActivate(_ctx: SceneActivationContext<T>): void {
+  /** Runs each frame before the items are drawn; draw anything that sits under them here. */
+  protected update(_c: CanvasRenderingContext2D, _now: number, _dt: number) {}
+
+  enter(): void {
     this.rebuild();
-    this.enter();
-    this.resize = this.engine.screen.events.on('resize', () => this.rebuild());
+    this.stagger();
   }
 
-  override onDeactivate(): void {
-    this.resize?.close();
-    this.resize = null;
+  resize(): void {
+    this.rebuild();
+  }
+
+  frame(c: CanvasRenderingContext2D, now: number, dt: number): void {
+    this.update(c, now, dt);
+    drawItems(c, this.items, now);
+  }
+
+  down(t: Touch): void {
+    pressAt(this.items, t);
+  }
+
+  /** Screens with their own motion (a spinning record, a count-up) override this. */
+  still(now: number): boolean {
+    return settled(this.items, now);
+  }
+
+  protected isCurrent(): boolean {
+    return isCurrent(this);
   }
 
   /** Everything drifts up and fades in, top to bottom, a beat apart. */
-  protected enter() {
+  protected stagger() {
     if (REDUCED_MOTION) return;
     // Busy screens (the leaderboard) squeeze the stagger so the whole sweep stays under 600ms.
-    const step = Math.min(45, 600 / this.actors.length);
-    [...this.actors]
-      .sort((a, b) => a.pos.y - b.pos.y)
-      .forEach((a, i) => {
-        const pos = a.pos.clone();
-        a.graphics.opacity = 0;
-        a.pos = pos.add(vec(0, 14));
-        a.actions
-          .delay(i * step)
-          .runAction(
-            new ParallelActions([
-              new Fade(a, 1, 260),
-              new MoveToWithOptions(a, { pos, duration: 340, easing: easeOut }),
-            ])
-          );
-      });
+    const step = Math.min(45, 600 / this.items.length);
+    const now = performance.now();
+    [...this.items]
+      .sort((a, b) => a.y - b.y)
+      .forEach((it, i) => (it.shownAt = now + i * step));
   }
 
   protected rebuild() {
-    this.clear(false);
-    const { width, height } = fit(this);
-    this.build(width, height);
+    this.items = [];
+    this.build(screen.width, screen.height);
+    invalidate();
   }
 }

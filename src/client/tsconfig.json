@@ -2,7 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "../../dist/types/client",
-    "customConditions": ["browser"]
+    "customConditions": ["browser"],
+    "rewriteRelativeImportExtensions": true
   },
   "include": ["**/*.ts", "demo-inputs.json"],
   "references": [{ "path": "../shared" }]

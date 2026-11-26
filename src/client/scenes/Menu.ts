@@ -1,10 +1,14 @@
-import { Actor, Canvas, vec } from 'excalibur';
-import { trackForDay } from '../../shared/tracks';
-import { session } from '../api';
-import { COLORS, CSS, REDUCED_MOTION, rgba } from '../theme';
-import { button, label, Screen } from '../ui';
+import { go } from '../app.ts';
+import { trackForDay } from '../../shared/tracks.ts';
+import { session } from '../api.ts';
+import { COLORS, CSS, REDUCED_MOTION, rgba } from '../theme.ts';
+import { button, label, Screen } from '../ui.ts';
 
 export class Menu extends Screen {
+  override still(now: number): boolean {
+    return REDUCED_MOTION && super.still(now); // otherwise the record never stops turning
+  }
+
   protected build(W: number, H: number) {
     const track = trackForDay(session.day);
     const compact = W < 360 || H < 640;
@@ -20,11 +24,19 @@ export class Menu extends Screen {
     );
     const total = r * 2.5 + rest;
     let y = Math.max(16, (H - total) / 2);
-    const record = new Actor({ pos: vec(W / 2, y + r * 1.25) });
-    record.graphics.use(recordGraphic(r));
-    // The one ambient motion on this screen: today's record turning.
-    if (!REDUCED_MOTION) record.angularVelocity = (Math.PI * 2) / 6;
-    this.add(record);
+    const sprite = recordSprite(r);
+    this.items.push({
+      x: W / 2,
+      y: y + r * 1.25,
+      w: 0,
+      h: 0,
+      alpha: 1,
+      paint: (c, now) => {
+        // The one ambient motion on this screen: today's record turning.
+        if (!REDUCED_MOTION) c.rotate(((now / 1000) * Math.PI * 2) / 6);
+        c.drawImage(sprite, -r, -r, r * 2, r * 2);
+      },
+    });
     y += r * 2.5 + 20;
 
     label(this, W / 2, y + titleSize / 2, 'Overtoned', titleSize);
@@ -57,60 +69,52 @@ export class Menu extends Screen {
       y += 24;
     }
     y += 36;
-    button(
-      this,
-      W / 2,
-      y + 27,
-      'Play',
-      () => void this.engine.goToScene('Battle')
-    );
-    button(
-      this,
-      W / 2,
-      y + 27 + 68,
-      'Demo',
-      () => void this.engine.goToScene('Demo'),
-      false
-    );
+    button(this, W / 2, y + 27, 'Play', () => go('Battle'));
+    button(this, W / 2, y + 27 + 68, 'Demo', () => go('Demo'), false);
   }
 }
 
-function recordGraphic(r: number) {
-  const s = r * 2.5;
-  const circle = (ctx: CanvasRenderingContext2D, k: number) => {
-    ctx.beginPath();
-    ctx.arc(s / 2, s / 2, r * k, 0, Math.PI * 2);
+/** The record drawn once into a bitmap at screen resolution, so each frame only rotates an image. */
+function recordSprite(r: number): HTMLCanvasElement {
+  const k = Math.min(2, devicePixelRatio || 1);
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = Math.ceil(r * 2 * k) + 2;
+  const c = sprite.getContext('2d');
+  if (c) {
+    c.translate(sprite.width / 2, sprite.height / 2);
+    c.scale(k, k);
+    drawRecord(c, r);
+  }
+  return sprite;
+}
+
+/** Today's record, centred on the origin. */
+function drawRecord(ctx: CanvasRenderingContext2D, r: number) {
+  const circle = (c: CanvasRenderingContext2D, k: number) => {
+    c.beginPath();
+    c.arc(0, 0, r * k, 0, Math.PI * 2);
   };
-  return new Canvas({
-    width: s,
-    height: s,
-    cache: true,
-    smoothing: true,
-    quality: Math.min(3, devicePixelRatio || 1),
-    draw: (ctx) => {
-      circle(ctx, 1);
-      ctx.fillStyle = rgba(COLORS.ink);
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = rgba(COLORS.velvetLine, 0.9);
-      for (let k = 0.5; k < 0.97; k += 0.07) {
-        circle(ctx, k);
-        ctx.stroke();
-      }
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = rgba(COLORS.bg, 0.2);
-      ctx.beginPath();
-      ctx.arc(s / 2, s / 2, r * 0.8, -2.4, -1.7);
-      ctx.stroke();
-      circle(ctx, 0.42);
-      ctx.fillStyle = rgba(COLORS.gold);
-      ctx.fill();
-      ctx.fillStyle = rgba(COLORS.ink);
-      ctx.beginPath();
-      ctx.arc(s / 2 + r * 0.33, s / 2, r * 0.04, 0, Math.PI * 2);
-      ctx.fill();
-      circle(ctx, 0.05);
-      ctx.fill();
-    },
-  });
+  circle(ctx, 1);
+  ctx.fillStyle = rgba(COLORS.ink);
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = rgba(COLORS.velvetLine, 0.9);
+  for (let k = 0.5; k < 0.97; k += 0.07) {
+    circle(ctx, k);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = rgba(COLORS.bg, 0.2);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.8, -2.4, -1.7);
+  ctx.stroke();
+  circle(ctx, 0.42);
+  ctx.fillStyle = rgba(COLORS.gold);
+  ctx.fill();
+  ctx.fillStyle = rgba(COLORS.ink);
+  ctx.beginPath();
+  ctx.arc(r * 0.33, 0, r * 0.04, 0, Math.PI * 2);
+  ctx.fill();
+  circle(ctx, 0.05);
+  ctx.fill();
 }

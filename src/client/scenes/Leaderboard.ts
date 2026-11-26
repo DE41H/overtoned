@@ -1,24 +1,27 @@
-import { TextAlign, type SceneActivationContext } from 'excalibur';
-import type { LeaderboardEntry, LeaderboardResponse } from '../../shared/api';
-import { get, session } from '../api';
-import { CSS } from '../theme';
-import { button, label, Screen } from '../ui';
+import { go } from '../app.ts';
+import type {
+  LeaderboardEntry,
+  LeaderboardResponse,
+} from '../../shared/api.ts';
+import { get, session } from '../api.ts';
+import { CSS } from '../theme.ts';
+import { button, label, Screen } from '../ui.ts';
 
 /** Today's top scores. Shows "Loading" until the server answers, then rebuilds with the rows. */
 export class Leaderboard extends Screen {
   private data: LeaderboardResponse | null = null;
   private loading = false;
 
-  override onActivate(ctx: SceneActivationContext): void {
+  override enter(): void {
     this.data = null;
     this.loading = true;
-    super.onActivate(ctx);
+    super.enter();
     void get<LeaderboardResponse>('/api/leaderboard').then((d) => {
       this.data = d;
       this.loading = false;
-      if (this.engine.currentScene !== this) return;
+      if (!this.isCurrent()) return;
       this.rebuild();
-      this.enter();
+      this.stagger();
     });
   }
 
@@ -49,9 +52,9 @@ export class Leaderboard extends Screen {
       // prettier-ignore
       {
         // Ranks use the UI font: the hand font's digits overhang and get clipped when right-aligned.
-        label(this, left + rankW, mid, `${e.rank}`, fs * 0.8, 'ui', CSS.muted, undefined, TextAlign.Right);
-        label(this, left + rankW + 10, mid, name, fs * 0.85, 'ui', color, undefined, TextAlign.Left);
-        label(this, left + colW, mid, `${e.score}`, fs * 1.1, 'display', color, undefined, TextAlign.Right);
+        label(this, left + rankW, mid, `${e.rank}`, fs * 0.8, 'ui', CSS.muted, undefined, 'right');
+        label(this, left + rankW + 10, mid, name, fs * 0.85, 'ui', color, undefined, 'left');
+        label(this, left + colW, mid, `${e.score}`, fs * 1.1, 'display', color, undefined, 'right');
       }
       y += rowH;
     };
@@ -72,13 +75,6 @@ export class Leaderboard extends Screen {
       row(me, true);
     }
     y += 40;
-    button(
-      this,
-      W / 2,
-      y + 27,
-      'Back',
-      () => void this.engine.goToScene('Results'),
-      false
-    );
+    button(this, W / 2, y + 27, 'Back', () => go('Results'), false);
   }
 }

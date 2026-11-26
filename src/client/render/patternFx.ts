@@ -1,6 +1,6 @@
-import type { Cell } from '../../shared/engine/formations';
-import { COLORS } from '../theme';
-import { center, FINAL_MS, type Frame, type Shake } from './frame';
+import type { Cell } from '../../shared/engine/formations.ts';
+import { COLORS } from '../theme.ts';
+import { center, FINAL_MS, type Frame, type Shake } from './frame.ts';
 
 /** Extra flavour for one attack family while its wave counts down; `left` = ms until it lands. */
 type WaveFx = (F: Frame, cells: readonly Cell[], left: number) => void;

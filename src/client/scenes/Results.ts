@@ -1,16 +1,24 @@
-import type { Engine, Label, SceneActivationContext } from 'excalibur';
-import { CSS, easeOut } from '../theme';
-import { button, label, Screen } from '../ui';
-import type { ResultsData } from './Battle';
+import { go } from '../app.ts';
+import { CSS, easeOut } from '../theme.ts';
+import { button, label, Screen, type Label } from '../ui.ts';
+import type { ResultsData } from './Battle.ts';
 
-export class Results extends Screen<ResultsData> {
-  private run: ResultsData = { score: 0, result: null, headline: '' };
+let last: ResultsData = { score: 0, result: null, headline: '' };
+
+/** Opens the results screen for a finished run. (Coming back from the leaderboard shows it again.) */
+export function showResults(run: ResultsData): void {
+  last = run;
+  go('Results');
+}
+
+export class Results extends Screen {
+  private run: ResultsData = last;
   private big: Label | null = null;
   private countMs = 0;
 
-  override onActivate(ctx: SceneActivationContext<ResultsData>) {
-    if (ctx.data) this.run = ctx.data;
-    super.onActivate(ctx);
+  override enter() {
+    this.run = last;
+    super.enter();
   }
 
   protected build(W: number, H: number) {
@@ -46,35 +54,34 @@ export class Results extends Screen<ResultsData> {
       W - 48
     );
     y += 44 + 40;
-    button(
-      this,
-      W / 2,
-      y + 27,
-      'Again?',
-      () => void this.engine.goToScene('Battle')
-    );
+    button(this, W / 2, y + 27, 'Again?', () => go('Battle'));
     button(
       this,
       W / 2,
       y + 27 + 68,
       'Leaderboard',
-      () => void this.engine.goToScene('Leaderboard'),
+      () => go('Leaderboard'),
       false
     );
-    button(
-      this,
-      W / 2,
-      y + 27 + 136,
-      'Menu',
-      () => void this.engine.goToScene('Menu'),
-      false
-    );
+    button(this, W / 2, y + 27 + 136, 'Menu', () => go('Menu'), false);
+  }
+
+  override still(now: number): boolean {
+    return this.countMs > this.countDur() && super.still(now);
+  }
+
+  private countDur() {
+    return Math.min(1200, 200 + this.run.score * 25);
   }
 
   // Count the score up once: the single celebratory moment on this screen.
-  override onPreUpdate(_engine: Engine, elapsed: number) {
+  protected override update(
+    _c: CanvasRenderingContext2D,
+    _now: number,
+    elapsed: number
+  ) {
     const { score } = this.run;
-    const dur = Math.min(1200, 200 + score * 25);
+    const dur = this.countDur();
     if (!this.big || this.countMs > dur) return;
     this.countMs += elapsed;
     this.big.text = String(

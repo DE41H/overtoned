@@ -15,6 +15,10 @@ body {
   overscroll-behavior: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  /* a long press must not select text or open the iOS callout */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #app {
@@ -22,4 +26,11 @@ body {
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+}
+
+#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none; /* swipes move fighters, never scroll or zoom the page */
 }

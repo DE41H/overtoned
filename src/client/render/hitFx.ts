@@ -1,5 +1,5 @@
-import { COLORS, CSS, easeOut, progress } from '../theme';
-import { BEAM_MS, BOLT_MS, center, type Frame } from './frame';
+import { COLORS, CSS, easeOut, progress } from '../theme.ts';
+import { BEAM_MS, BOLT_MS, center, type Frame } from './frame.ts';
 
 /** Link attack: beams between teammates, bolts flying to the record, a damage pop and a burst. */
 export function drawHitFx({ fx, texts, L, s, now }: Frame): void {

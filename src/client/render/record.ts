@@ -1,5 +1,5 @@
-import { COLORS, progress, REDUCED_MOTION } from '../theme';
-import { waveStart, type Frame } from './frame';
+import { COLORS, progress, REDUCED_MOTION } from '../theme.ts';
+import { waveStart, type Frame } from './frame.ts';
 
 /** The opponent: a record that spins with the song, pulses on the beat and flinches when hit. */
 export function drawRecord({ base: g, L, s, now, pulse, landT }: Frame): void {

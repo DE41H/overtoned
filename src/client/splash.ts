@@ -1,6 +1,6 @@
 import { requestExpandedMode } from '@devvit/web/client';
-import { dayKey } from '../shared/engine/rng';
-import { trackForDay } from '../shared/tracks';
+import { dayKey } from '../shared/engine/rng.ts';
+import { trackForDay } from '../shared/tracks.ts';
 
 // Keep this file tiny: the splash shows in the feed, the game engine only loads in game.html.
 const track = trackForDay(dayKey());

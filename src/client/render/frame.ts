@@ -1,6 +1,6 @@
-import type { State } from '../../shared/engine/engine';
-import type { Cell } from '../../shared/engine/formations';
-import type { Pen } from './pen';
+import type { State } from '../../shared/engine/engine.ts';
+import type { Cell } from '../../shared/engine/formations.ts';
+import type { Pen } from './pen.ts';
 
 export const FINAL_MS = 600; // pattern flourishes play in a wave's last moments
 export const BEAM_MS = 160; // link beams draw between teammates

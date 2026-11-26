@@ -1,7 +1,7 @@
-import { legalMoves } from '../../shared/engine/engine';
-import { COLORS, easeOut, progress } from '../theme';
-import { center, LAUNCH_MS, waveStart, type Frame } from './frame';
-import type { Pen } from './pen';
+import { legalMoves } from '../../shared/engine/engine.ts';
+import { COLORS, easeOut, progress } from '../theme.ts';
+import { center, LAUNCH_MS, waveStart, type Frame } from './frame.ts';
+import type { Pen } from './pen.ts';
 
 /**
  * The grid and the running attack: red hatching that thickens as its countdown runs out, a frame
