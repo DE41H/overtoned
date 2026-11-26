@@ -60,3 +60,12 @@ test('demo: captions start at 0, run in order and finish before the end', () => 
     if (i > 0) assert.ok(c.timeMs > (demo.captions[i - 1]?.timeMs ?? -1));
   });
 });
+
+test('demo: guided moves have both prompts and bubbles point at real squares', () => {
+  assert.ok(demo.inputs.some((i) => i.say), 'no move for the player to make');
+  for (const i of demo.inputs) if (i.say) assert.equal(i.say.length, 2);
+  for (const c of demo.captions) {
+    if (c.cell !== undefined) assert.ok(c.cell >= 0 && c.cell < 9);
+    if (c.char !== undefined) assert.ok(c.char >= 0 && c.char < 3);
+  }
+});

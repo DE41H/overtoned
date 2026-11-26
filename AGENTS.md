@@ -96,6 +96,7 @@ A sketchbook page, OMORI-style: black pen lines on off-white paper, muted pastel
 - Everyone lands on the menu; the demo plays only when picked there ("Demo"): a ghost run showing dodging, a link, the countdown speeding up, a wave attack and a heart.
 - A **Skip** button is always visible. Keep it under ~20 seconds with one caption per idea.
 - It replays recorded inputs through the real engine (not a video), so it always matches the rules.
+- It pauses at each idea with a speech bubble pointing at the square, fighter or record (tap to continue). Inputs with `say` in `demo-inputs.json` wait for the player to tap the fighter, then the gold square, themselves.
 
 ### Daily loop
 
