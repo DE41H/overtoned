@@ -30,6 +30,7 @@ import {
 } from '../../src/shared/engine/formations.ts';
 import { rng } from '../../src/shared/engine/rng.ts';
 import { ATTACKS } from '../../src/shared/engine/attacks.ts';
+import { decodeInputs, encodeInputs } from '../../src/shared/inputs.ts';
 
 // The two views tests need, built on linkedArrows.
 const arrowsFor = (cells: readonly number[]) =>
@@ -539,5 +540,147 @@ test('step is pure: it never changes the state it is given', () => {
   assert.deepEqual(
     advance(chart, start(chart, 'pure'), inputs),
     simulate(chart, 'pure', inputs)
+  );
+});
+
+test('one wave can hit several fighters; the lowest-numbered fallen fighter is reported', () => {
+  const attacks = Array.from({ length: CHAR_HP }, () => strike(4, 8));
+  const s = simulate({ ...quiet, attacks }, '1', []);
+  assert.deepEqual(s.hp, [CHAR_HP, 0, 0]);
+  assert.equal(s.dead, 1);
+  assert.equal(s.over, true);
+  assert.equal(s.lastLanding?.timeMs, ATTACK_COUNTDOWN_MS * CHAR_HP);
+  assert.equal(s.hurtMs[1], s.hurtMs[2]);
+});
+
+test('after the run is lost, later inputs, hearts and attacks change nothing', () => {
+  const attacks = Array.from({ length: CHAR_HP + 2 }, () => strike(4));
+  const chart: Chart = {
+    ...quiet,
+    attacks,
+    hearts: [{ timeMs: 20_000, cell: 3 }],
+  };
+  const dead = simulate(chart, '1', []);
+  const later = simulate(chart, '1', [{ timeMs: 20_000, char: 0, to: 3 }]);
+  assert.deepEqual(later, dead);
+  assert.equal(step(chart, dead, [], Infinity), undefined);
+  assert.deepEqual(advance(chart, dead, [], Infinity), dead);
+});
+
+test('an unclaimed heart waits on its square until a fighter walks onto it', () => {
+  const chart: Chart = {
+    ...quiet,
+    attacks: [strike(6)],
+    hearts: [{ timeMs: 6000, cell: 3 }],
+  };
+  const waiting = simulate(chart, '1', [], 9000);
+  assert.equal(waiting.heart, 3);
+  assert.deepEqual(waiting.hp, [CHAR_HP - 1, CHAR_HP, CHAR_HP]);
+  const s = simulate(chart, '1', [{ timeMs: 9000, char: 0, to: 3 }]);
+  assert.equal(s.heart, null);
+  assert.deepEqual(s.hp, [CHAR_HP, CHAR_HP, CHAR_HP]);
+  assert.equal(s.healMs[0], 9000);
+});
+
+test('a new heart replaces one still on the board', () => {
+  const chart: Chart = {
+    ...quiet,
+    hearts: [
+      { timeMs: 1000, cell: 0 },
+      { timeMs: 2000, cell: 2 },
+    ],
+  };
+  const s = simulate(chart, '1', [], 3000);
+  assert.equal(s.heart, 2);
+  assert.equal(s.heartMs, 2000);
+  // Walking onto the old square no longer heals.
+  const moved = simulate(chart, '1', [
+    { timeMs: 2500, char: 1, to: 1 },
+    { timeMs: 2600, char: 1, to: 0 },
+  ]);
+  assert.equal(moved.heart, 2);
+  assert.ok(moved.healMs.every((ms) => ms === -Infinity));
+});
+
+test('Run.push keeps a move for the moment already shown, drops earlier ones', () => {
+  const live = new Run(quiet, '1');
+  live.advance(1000);
+  live.push({ timeMs: 999, char: 0, to: 3 });
+  live.push({ timeMs: 1000, char: 0, to: 3 });
+  assert.equal(live.inputs.length, 1);
+  assert.deepEqual(live.advance(1000).positions, [3, 4, 8]);
+});
+
+test('Run copies its starting inputs, so the caller can’t change a run in progress', () => {
+  const inputs = [{ timeMs: 100, char: 0, to: 3 }];
+  const live = new Run(quiet, '1', inputs);
+  inputs.push({ timeMs: 200, char: 0, to: 0 });
+  assert.equal(live.inputs.length, 1);
+  assert.deepEqual(live.advance().positions, [3, 4, 8]);
+});
+
+test('the server replay of the packed inputs matches the live run, out-of-order taps included', () => {
+  // Messy taps: random fighters and squares (many illegal), some times stepping backwards.
+  for (const seed of ['a', 'b', 'c', 'd']) {
+    const chart = makeChart(
+      { bpm: 128, offsetMs: 90, durationMs: 120_000 },
+      seed
+    );
+    const next = rng(`wire-${seed}`, 'hearts');
+    const raw = Array.from({ length: 600 }, (_, k) => ({
+      timeMs: Math.max(0, 180 * k + Math.floor((next() - 0.2) * 400)),
+      char: Math.floor(next() * 3),
+      to: Math.floor(next() * 9),
+    }));
+    const local = simulate(chart, seed, raw);
+    const wire = decodeInputs(encodeInputs(raw), chart.durationMs, 5000);
+    assert.ok(wire);
+    const server = simulate(chart, seed, wire);
+    assert.deepEqual(
+      [
+        server.score,
+        server.moves,
+        server.hp,
+        server.positions,
+        server.dead,
+        server.over,
+      ],
+      [
+        local.score,
+        local.moves,
+        local.hp,
+        local.positions,
+        local.dead,
+        local.over,
+      ],
+      `seed ${seed}`
+    );
+  }
+});
+
+test('different days give different runs from the same taps', () => {
+  const song = { bpm: 120, offsetMs: 0, durationMs: 60_000 };
+  const a = start(makeChart(song, '2026-11-26'), '2026-11-26');
+  const b = start(makeChart(song, '2026-11-27'), '2026-11-27');
+  assert.notDeepEqual(
+    [a.arrows, a.attack?.pattern],
+    [b.arrows, b.attack?.pattern]
+  );
+});
+
+test('a fresh run starts full: every fighter at full HP, a countdown running, nothing scored', () => {
+  const s = start(
+    makeChart({ bpm: 120, offsetMs: 0, durationMs: 60_000 }, 'x'),
+    'x'
+  );
+  assert.deepEqual(s.positions, START_POSITIONS);
+  assert.deepEqual(s.hp, [CHAR_HP, CHAR_HP, CHAR_HP]);
+  assert.equal(s.score, 0);
+  assert.equal(s.moves, 0);
+  assert.equal(s.over, false);
+  assert.equal(s.attack?.dueMs, ATTACK_COUNTDOWN_MS);
+  assert.equal(s.attack?.pattern.level, 1); // nothing unlocked yet
+  assert.ok(
+    FORMATIONS.some((f) => JSON.stringify(f) === JSON.stringify(s.arrows))
   );
 });

@@ -58,8 +58,11 @@ const redis = {
     hashes.set(key, { ...h, [field]: String(value) });
     return value;
   },
-  expire: async () => {},
+  expire: async (key: string, seconds: number) => {
+    expiries.set(key, seconds);
+  },
 };
+const expiries = new Map<string, number>();
 
 let user: string | undefined;
 let postFails = false;
@@ -85,6 +88,7 @@ const chart = makeChart(trackForDay(day), day);
 beforeEach(() => {
   zsets.clear();
   hashes.clear();
+  expiries.clear();
   user = 'alice';
   postFails = false;
 });
@@ -338,4 +342,102 @@ test('install trigger: creates the game post, and reports a failure', async () =
   res = await post(triggers, '/on-app-install', { type: 'AppInstall' });
   assert.equal(res.status, 400);
   assert.equal((await res.json()).status, 'error');
+});
+
+test('/init: a best of 0 is reported as 0, not as no score', async () => {
+  await redis.zAdd(lb, { member: 'alice', score: 0 });
+  assert.equal((await (await api.request('/init')).json()).best, 0);
+});
+
+test('/start: every ticket is new and expires after a day', async () => {
+  const a = (await (await post(api, '/start')).json()).sessionId;
+  const b = (await (await post(api, '/start')).json()).sessionId;
+  assert.notEqual(a, b);
+  assert.equal(expiries.get(`session:${a}`), 24 * 60 * 60);
+});
+
+test('/submit: a ticket issued on another day is refused', async () => {
+  const sessionId = await ticket();
+  await redis.hSet(`session:${sessionId}`, { day: '2000-01-01' });
+  const res = await post(api, '/submit', { day, sessionId, inputs: [] });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).message, 'unknown session');
+});
+
+test('/submit: more than 5000 inputs, or a non-string session, are refused', async () => {
+  const sessionId = await ticket();
+  let res = await post(api, '/submit', {
+    day,
+    sessionId,
+    inputs: Array(5001).fill(0),
+  });
+  assert.equal((await res.json()).message, 'invalid inputs');
+  res = await post(api, '/submit', { day, sessionId: 7, inputs: [] });
+  assert.equal((await res.json()).message, 'missing session');
+  assert.equal(zset(lb).size, 0);
+});
+
+test('/submit: an empty run right after /start is accepted with score 0', async () => {
+  const sessionId = await ticket(0);
+  const res = await post(api, '/submit', { day, sessionId, inputs: [] });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { score: 0, best: 0, rank: 1 });
+  assert.equal(await redis.zScore(lb, 'alice'), 0);
+});
+
+test('/submit: the clock slack allows a run up to 2 s ahead of the ticket', async () => {
+  const sessionId = await ticket(0);
+  const ok = await post(api, '/submit', {
+    day,
+    sessionId,
+    inputs: encodeInputs([{ timeMs: 1000, char: 0, to: 3 }]),
+  });
+  assert.equal(ok.status, 200);
+});
+
+test('/submit: a better run replaces the stored best', async () => {
+  await redis.zAdd(lb, { member: 'alice', score: 0 });
+  const sessionId = await ticket();
+  const res = await post(api, '/submit', {
+    day,
+    sessionId,
+    inputs: encodeInputs(scoring),
+  });
+  assert.deepEqual(await res.json(), {
+    score: expected,
+    best: expected,
+    rank: 1,
+  });
+  assert.equal(await redis.zScore(lb, 'alice'), expected);
+});
+
+test('/submit: two submits racing on one ticket store only one result', async () => {
+  const sessionId = await ticket();
+  const body = { day, sessionId, inputs: encodeInputs(scoring) };
+  const results = await Promise.all([
+    post(api, '/submit', body),
+    post(api, '/submit', body),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 400]);
+});
+
+test('/leaderboard: the viewer’s rank agrees with /submit’s rank', async () => {
+  await redis.zAdd(
+    lb,
+    ...Array.from({ length: 40 }, (_, i) => ({
+      member: `p${i}`,
+      score: expected + 1 + i,
+    }))
+  );
+  const sessionId = await ticket();
+  const { rank } = await (
+    await post(api, '/submit', {
+      day,
+      sessionId,
+      inputs: encodeInputs(scoring),
+    })
+  ).json();
+  const { me } = await (await api.request('/leaderboard')).json();
+  assert.deepEqual(me, { rank, username: 'alice', score: expected });
+  assert.equal(rank, 41);
 });

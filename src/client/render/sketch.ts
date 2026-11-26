@@ -3,6 +3,12 @@
 
 // mulberry32, the same generator as shared/engine/rng.ts, kept in module state so the hundreds of
 // strokes drawn each frame don't each allocate a closure.
+/** The only canvas calls these helpers make, so tests can pass a recorder. */
+type Path = Pick<
+  CanvasRenderingContext2D,
+  'moveTo' | 'lineTo' | 'quadraticCurveTo'
+>;
+
 let state = 0;
 const reseed = (seed: number) => {
   state = seed >>> 0;
@@ -17,7 +23,7 @@ const r = () => {
 const jitter = (amp: number) => (r() - 0.5) * 2 * amp;
 
 export function sketchLine(
-  c: CanvasRenderingContext2D,
+  c: Path,
   x1: number,
   y1: number,
   x2: number,
@@ -43,7 +49,7 @@ export function sketchLine(
 }
 
 export function sketchRect(
-  c: CanvasRenderingContext2D,
+  c: Path,
   x: number,
   y: number,
   w: number,
@@ -57,7 +63,7 @@ export function sketchRect(
 }
 
 export function sketchArc(
-  c: CanvasRenderingContext2D,
+  c: Path,
   x: number,
   y: number,
   rad: number,
