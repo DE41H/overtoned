@@ -1,15 +1,8 @@
 import { CHAR_HP } from '../../shared/engine/engine';
-import { target, type Dir } from '../../shared/engine/links';
+import { DELTA, target } from '../../shared/engine/links';
 import { COLORS, easeOut, mix, progress, REDUCED_MOTION } from '../theme';
 import { BOLT_MS, center, type Frame } from './frame';
 import type { Pen } from './pen';
-
-const DIR_VEC: Record<Dir, [number, number]> = {
-  up: [0, -1],
-  down: [0, 1],
-  left: [-1, 0],
-  right: [1, 0],
-};
 
 /**
  * Framed tiles with faces and arrow notches. `shown` holds smoothed on-screen positions so moves
@@ -71,31 +64,37 @@ export function drawFighters(
       now,
     });
 
-    // Arrow highlights on the frame: a glowing bar along the edge and a notch pointing out.
+    // Arrow highlights on the frame: a glowing bar along the edge (or across the corner, for a
+    // diagonal) and a notch pointing out.
     if (!dead) {
       for (const d of s.arrows[c] ?? []) {
-        const [dx, dy] = DIR_VEC[d];
+        const [dy, dx] = DELTA[d];
+        const diag = dx !== 0 && dy !== 0;
         const t = target(p, d);
         const live = t !== null && s.positions.includes(t);
         const k = easeOut(arrowsP);
-        const len = size * 0.42 * k;
-        const ax = x + dx * hw;
-        const ay = y + dy * hh;
+        const len = size * (diag ? 0.26 : 0.42) * k;
+        // Unit vector out of the tile, and the bar's direction across it.
+        const ux = diag ? dx * Math.SQRT1_2 : dx;
+        const uy = diag ? dy * Math.SQRT1_2 : dy;
+        const inset = diag ? size * 0.2 * (1 - Math.SQRT1_2) : 0; // onto the rounded corner
+        const ax = x + dx * (hw - inset);
+        const ay = y + dy * (hh - inset);
         const hue = live ? COLORS.gold : COLORS.paper;
         f.lineStyle(3.5, hue, 1).lineBetween(
-          ax - (dy * len) / 2,
-          ay - (dx * len) / 2,
-          ax + (dy * len) / 2,
-          ay + (dx * len) / 2
+          ax - (uy * len) / 2,
+          ay + (ux * len) / 2,
+          ax + (uy * len) / 2,
+          ay - (ux * len) / 2
         );
         const tip = size * 0.13 * k;
         f.fillStyle(hue).fillTriangle(
-          ax + dx * tip,
-          ay + dy * tip,
-          ax - dy * tip * 0.8,
-          ay - dx * tip * 0.8,
-          ax + dy * tip * 0.8,
-          ay + dx * tip * 0.8
+          ax + ux * tip,
+          ay + uy * tip,
+          ax - uy * tip * 0.8,
+          ay + ux * tip * 0.8,
+          ax + uy * tip * 0.8,
+          ay - ux * tip * 0.8
         );
       }
     }

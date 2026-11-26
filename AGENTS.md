@@ -71,10 +71,11 @@ A daily battle on a 3×3 grid, set to the day's song. You control 3 fighters; th
 
 ### Arrow links
 
-- Each fighter carries 2 arrows, each pointing at one orthogonal neighbour (4 directions). An arrow links when the cell it points at holds another of your fighters.
-- When both of a fighter's arrows link, it hits the opponent for 3 (`LINK_DAMAGE`). One arrow on a teammate does nothing but glows gold.
-- Links are checked for all 3 fighters after every move, so one move can trigger several; the hit lands immediately.
-- After every successful attack, all arrows reroll randomly, so the same link can't be farmed.
+- Arrows point at any of the 8 neighbours (diagonals too). An arrow links when the cell it points at holds another of your fighters; a linked arrow glows gold.
+- The arrows always describe one formation: a way the 3 fighters can stand touching each other (8-way) somewhere on the grid. Each fighter points at every teammate it touches in that formation, so arrows come in interlocking pairs (A→B and B→A) and each fighter has 1 or 2. `FORMATIONS` in `links.ts` lists all 120.
+- The record is hit for 3 (`LINK_DAMAGE`) only when every arrow of all 3 fighters links at once. Checked after every move; the hit lands immediately.
+- After every successful attack the arrows reroll to a random formation the fighters aren't already standing in, so the same link can't be farmed.
+- Fighters still move orthogonally only (`MOVES`); only arrows use diagonals.
 - Tuning lives in `src/shared/engine/engine.ts`.
 - This borrows Arrowmancer's arrow-matching idea. Keep distance: own art, own names, and the move-cost countdown stays the headline.
 
@@ -85,7 +86,7 @@ A sketchbook page, OMORI-style: black pen lines on off-white paper, muted pastel
 - Palette (`src/client/theme.ts`): page `#F3EFE6`, ink `#1C1A1F` (lines, text, faces), tiles `#E7E1D4`, marker yellow `#D29B1C` (selection, your attacks), fighters peach `#F0A37A` / mint `#7CC4B0` / periwinkle `#9FB1E6`, alarm `#D6453D` (incoming), ash `#BAB4AA` (no HP).
 - Every stroke goes through `render/sketch.ts` (via `Pen`): lines bow and overshoot, circles wobble, each traced twice. Wobble is seeded per stroke so lines don't boil.
 - Type: Patrick Hand (OFL, in `public/fonts/`), a handwritten face, for titles and numbers; the system UI font for small text and buttons.
-- Fighters are framed tiles; each arrow is a glowing bar plus a notch on that edge of the frame.
+- Fighters are framed tiles; each arrow is a glowing bar plus a notch on that edge of the frame (on the corner for a diagonal).
 - All gameplay animation is computed from the audio clock and event times in engine state, so the demo and replays animate identically.
 
 ### First-run demo

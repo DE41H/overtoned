@@ -1,4 +1,11 @@
-import { DIRS, linkCounts, target, type Cell, type Dir } from './links.ts';
+import {
+  FORMATIONS,
+  fullyLinked,
+  MOVES,
+  target,
+  type Cell,
+  type Dir,
+} from './links.ts';
 import { LEVELS, type Pattern } from './patterns.ts';
 import { rng } from './rng.ts';
 
@@ -96,29 +103,24 @@ export function makeChart(song: Song, seed: number): Chart {
 export function legalMoves(positions: readonly Cell[], char: number): Cell[] {
   const from = positions[char];
   if (from === undefined) return [];
-  return DIRS.map((d) => target(from, d)).filter(
+  return MOVES.map((d) => target(from, d)).filter(
     (c): c is Cell => c !== null && !positions.includes(c)
   );
 }
 
-/** Damage the current links deal: a character attacks only when both its arrows point at teammates. */
+/** Damage the current links deal: only when every arrow of all 3 characters points at a teammate. */
 export function linkDamage(
   positions: readonly Cell[],
   arrows: readonly (readonly Dir[])[]
 ): number {
-  return (
-    linkCounts(positions, arrows).filter((n) => n === 2).length * LINK_DAMAGE
-  );
+  return fullyLinked(positions, arrows) ? LINK_DAMAGE : 0;
 }
 
-/** Two different random directions per character. */
-function rollArrows(next: () => number): Dir[][] {
-  return START_POSITIONS.map(() => {
-    const pool = [...DIRS];
-    const a = pool.splice(Math.floor(next() * pool.length), 1);
-    const b = pool.splice(Math.floor(next() * pool.length), 1);
-    return [...a, ...b];
-  });
+/** A random formation's arrows, never one the characters already stand in (it would fire for free). */
+function rollArrows(next: () => number, positions: readonly Cell[]): Dir[][] {
+  const pool = FORMATIONS.filter((f) => !fullyLinked(positions, f));
+  const pick = pool[Math.floor(next() * pool.length)] ?? [];
+  return pick.map((a) => [...a]);
 }
 
 /** One of the four highest unlocked levels (easier ones keep turning up), then any pattern in it. */
@@ -153,7 +155,7 @@ export class Run {
     this.state = {
       timeMs: 0,
       positions: [...START_POSITIONS],
-      arrows: rollArrows(this.nextArrows),
+      arrows: rollArrows(this.nextArrows, START_POSITIONS),
       hp: START_POSITIONS.map(() => CHAR_HP),
       moves: 0,
       score: 0,
@@ -286,18 +288,18 @@ function move(s: State, { char, to }: Input, nextArrows: () => number): void {
   if (s.attack) s.attack.dueMs -= MOVE_COST_MS;
   pickUpHeart(s);
 
-  const links = linkCounts(s.positions, s.arrows);
   const damage = linkDamage(s.positions, s.arrows);
   if (damage === 0) return;
+  // Arrows pair up (A→B and B→A), so one beam per linked pair.
   const beams = s.positions.flatMap((from, c) =>
-    (links[c] === 2 ? (s.arrows[c] ?? []) : [])
+    (s.arrows[c] ?? [])
       .map((d) => target(from, d))
-      .filter((t): t is Cell => t !== null && s.positions.includes(t))
+      .filter((t): t is Cell => t !== null && t > from)
       .map((t) => ({ from, to: t }))
   );
   s.lastHit = { timeMs: s.timeMs, damage, beams };
   s.score += damage;
   // Every successful attack rerolls everyone's arrows, so the same link can't be farmed.
-  s.arrows = rollArrows(nextArrows);
+  s.arrows = rollArrows(nextArrows, s.positions);
   s.arrowsMs = s.timeMs;
 }

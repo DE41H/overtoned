@@ -17,7 +17,13 @@ import {
   type Chart,
   type Pattern,
 } from './engine.ts';
-import { linkCounts, target } from './links.ts';
+import {
+  arrowsFor,
+  FORMATIONS,
+  fullyLinked,
+  linkCounts,
+  target,
+} from './links.ts';
 import { rng } from './rng.ts';
 import { LEVEL_COUNT, LEVELS } from './patterns.ts';
 
@@ -41,6 +47,36 @@ test('target stays on the grid', () => {
   assert.equal(target(0, 'up'), null);
   assert.equal(target(2, 'right'), null);
   assert.equal(target(3, 'left'), null);
+  assert.equal(target(4, 'up-left'), 0);
+  assert.equal(target(2, 'down-right'), null);
+});
+
+// Seed whose first arrows are the row formation 3-4-5: two moves from the start line it up.
+const ROW = arrowsFor([3, 4, 5]);
+const rowSeed = (() => {
+  for (let seed = 1; ; seed++)
+    if (
+      JSON.stringify(new Run(quiet, seed).state.arrows) === JSON.stringify(ROW)
+    )
+      return seed;
+})();
+
+test('formations: every 3-fighter shape that can fully link, and nothing else', () => {
+  assert.equal(FORMATIONS.length, 120);
+  const keys = new Set(FORMATIONS.map((f) => JSON.stringify(f)));
+  assert.equal(keys.size, FORMATIONS.length);
+  for (const f of FORMATIONS) {
+    assert.ok(f.every((a) => a.length >= 1 && a.length <= 2));
+    // Some placement on the grid links every arrow.
+    let placeable = false;
+    for (let a = 0; a < 9 && !placeable; a++)
+      for (let b = 0; b < 9 && !placeable; b++)
+        for (let c = 0; c < 9 && !placeable; c++)
+          placeable =
+            new Set([a, b, c]).size === 3 && fullyLinked([a, b, c], f);
+    assert.ok(placeable, JSON.stringify(f));
+  }
+  assert.ok(FORMATIONS.some((f) => f.flat().some((d) => d.includes('-'))));
 });
 
 test('link counts: double, single, none', () => {
@@ -119,15 +155,15 @@ test('later waves count down from the pattern gap', () => {
 });
 
 test('a full link deals damage and untilMs stops the replay early', () => {
-  // Line the characters up in the middle row; with seed 1 the middle one points left and right.
+  // Line the characters up in the middle row, the formation rowSeed starts with.
   const inputs = [
     { timeMs: 100, char: 0, to: 3 },
     { timeMs: 200, char: 2, to: 5 },
   ];
-  const s = simulate(quiet, 1, inputs);
+  const s = simulate(quiet, rowSeed, inputs);
   assert.equal(s.score, LINK_DAMAGE);
-  assert.equal(simulate(quiet, 1, inputs, 150).moves, 1);
-  assert.equal(simulate(quiet, 1, inputs, 150).over, false);
+  assert.equal(simulate(quiet, rowSeed, inputs, 150).moves, 1);
+  assert.equal(simulate(quiet, rowSeed, inputs, 150).over, false);
 });
 
 test('the record never runs out: score adds up every hit until the song ends', () => {
@@ -175,10 +211,10 @@ test('a live Run advanced frame by frame matches the server replay from scratch'
   }
 });
 
-test('a single linked arrow deals no damage', () => {
-  // Seed 4: character 0 points right and up, so at cell 3 only one arrow reaches character 1.
-  const s = simulate(quiet, 4, [{ timeMs: 100, char: 0, to: 3 }]);
-  assert.equal(linkCounts(s.positions, s.arrows)[0], 1);
+test('a partial link deals no damage', () => {
+  // Characters 0 and 1 link, but character 2's arrow still points at an empty cell.
+  const s = simulate(quiet, rowSeed, [{ timeMs: 100, char: 0, to: 3 }]);
+  assert.deepEqual(linkCounts(s.positions, s.arrows), [1, 1, 0]);
   assert.equal(s.score, 0);
   assert.equal(s.lastHit, null);
 });
@@ -220,18 +256,20 @@ test('a successful attack records its beams and rerolls every arrow', () => {
     { timeMs: 100, char: 0, to: 3 },
     { timeMs: 200, char: 2, to: 5 },
   ];
-  const before = simulate(quiet, 1, inputs, 150);
-  const s = simulate(quiet, 1, inputs);
+  const s = simulate(quiet, rowSeed, inputs);
   assert.ok(s.lastHit);
   assert.equal(s.lastHit.damage, LINK_DAMAGE);
-  // Only the fully linked middle character fires: its two arrows.
+  // One beam per linked pair.
   assert.deepEqual(s.lastHit.beams, [
-    { from: 4, to: 3 },
+    { from: 3, to: 4 },
     { from: 4, to: 5 },
   ]);
   assert.equal(s.arrowsMs, s.lastHit.timeMs);
-  assert.notDeepEqual(s.arrows, before.arrows);
-  assert.ok(s.arrows.every((a) => a.length === 2 && a[0] !== a[1]));
+  // The new arrows are a real formation the characters aren't already standing in.
+  assert.ok(
+    FORMATIONS.some((f) => JSON.stringify(f) === JSON.stringify(s.arrows))
+  );
+  assert.equal(fullyLinked(s.positions, s.arrows), false);
 });
 
 test('beatAt counts beats from the offset', () => {

@@ -1,5 +1,5 @@
 {
-  "seed": 1,
+  "seed": 35,
   "endMs": 13800,
   "chart": {
     "bpm": 120,
@@ -30,7 +30,7 @@
   "captions": [
     { "timeMs": 0, "text": "Tap a fighter, then a gold square. Or swipe it." },
     { "timeMs": 800, "text": "Red squares get hit when their countdown ends." },
-    { "timeMs": 2100, "text": "Both arrows on teammates hits the record." },
+    { "timeMs": 2100, "text": "Point every arrow at a teammate to hit the record." },
     {
       "timeMs": 3200,
       "text": "Every move takes half a second off the countdown."
